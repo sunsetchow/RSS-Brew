@@ -120,7 +120,7 @@ def _build_web_context_block(article: Dict[str, Any]) -> str:
 def analyze_one(article: Dict[str, Any], model_alias: str, mock: bool = False) -> Dict[str, Any]:
     score = int(article.get("score", 0))
     summary = (article.get("summary") or "").strip()
-    text = (article.get("text") or "")[:1800]
+    text = (article.get("text") or "")[:6000]
     body = summary or text
 
     prompt = (

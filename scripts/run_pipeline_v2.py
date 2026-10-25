@@ -372,6 +372,23 @@ def main() -> None:
             if code != 0:
                 raise RuntimeError(f"phase_rank_distribute_failed:{code}")
 
+            # Strict two-stage semantics (2026-10-25): re-score the day's deep
+            # set on full text before analysis. Opt-in via RSS_BREW_DEEPSET_RESCORE=1.
+            if os.environ.get("RSS_BREW_DEEPSET_RESCORE", "").strip() == "1":
+                staged_deep_rescored = staging_dir / "deep-set-rescored.json"
+                rescore_cmd = [
+                    args.python,
+                    str(SCRIPT_DIR / "phase_deepset_rescore.py"),
+                    "--input",
+                    str(staged_deep),
+                    "--output",
+                    str(staged_deep_rescored),
+                ]
+                code = run_cmd(rescore_cmd)
+                if code != 0:
+                    raise RuntimeError(f"deepset_rescore_failed:{code}")
+                shutil.move(str(staged_deep_rescored), str(staged_deep))
+
             phase_b_input = staged_deep
             if args.enable_enrichment or os.getenv("RSS_BREW_ENABLE_ENRICHMENT") == "1":
                 enrich_cmd = [

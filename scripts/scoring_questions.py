@@ -102,7 +102,7 @@ AGGREGATOR_QUESTION = Noul(
 )
 
 
-def build_state(article: dict) -> dict:
+def build_state(article: dict, max_chars: int = MAX_CONTENT_CHARS) -> dict:
     """Named-field state; facts the code already knows are stated, not re-derived."""
     text = (article.get("text") or article.get("summary") or "").strip()
     return {
@@ -110,7 +110,7 @@ def build_state(article: dict) -> dict:
         "title": article.get("title", ""),
         "source": article.get("source", ""),
         "published": article.get("published", ""),
-        "content": text[:MAX_CONTENT_CHARS],
+        "content": text[:max_chars],
     }
 
 

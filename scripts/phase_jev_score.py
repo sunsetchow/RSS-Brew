@@ -32,8 +32,9 @@ from scoring_questions import (
 from typesafe_sdk import TypeSafeClient
 
 
-def score_one(article: Dict[str, Any], client: TypeSafeClient, model: str) -> Dict[str, Any]:
-    resp = client.system_one(state=build_state(article), questions=jev_questions(), model=model)
+def score_one(article: Dict[str, Any], client: TypeSafeClient, model: str, max_chars: int | None = None) -> Dict[str, Any]:
+    state = build_state(article, max_chars) if max_chars else build_state(article)
+    resp = client.system_one(state=state, questions=jev_questions(), model=model)
 
     dims: Dict[str, float] = {}
     confs: List[float] = []
