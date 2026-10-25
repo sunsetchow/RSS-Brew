@@ -88,6 +88,14 @@ This skill is no longer just a loose script bundle. It is now a working app-wrap
 - Model: `doubao-seed-2-1-lite-260915` (lite tier, JSON-compliant). Both scoring phases auto-disable doubao thinking (`extra_body={"thinking":{"type":"disabled"}}` when base_url contains `volces.com`) to avoid burning reasoning tokens on bulk scoring.
 - Verified end-to-end 2026-10-25: `phase_model_score.py` scored 1 real article through the production path; ~350 tokens/article with thinking off; Agent Plan Medium monthly quota headroom ~99%.
 
+## Delivery: email mode (decided 2026-10-25)
+
+- PDF render is **opt-in** (`RSS_BREW_RENDER_PDF=1`); the WeasyPrint/DYLD fix above stays documented for when it is re-enabled. Email mode replaces the PDF artifact.
+- `scripts/email_digest.py` sends the committed digest markdown via the **gog Gmail CLI** (`gog gmail send --body-file`, non-interactive OAuth as `<recipient>`). agently-cli was rejected for automation: its two-phase confirmation cannot run unattended.
+- Runner wiring: set `RSS_BREW_EMAIL_TO` (comma-separated recipients) and optionally `RSS_BREW_EMAIL_FROM_ACCOUNT` before `run_pipeline_v2.py`. The email step runs after commit/promotion and is non-fatal on failure.
+- Recipient (Richard decision): `<alternate-recipient>`, full digest (deep set + other set, markdown body).
+- Verified 2026-10-25: 2026-10-25 digest delivered to <alternate-recipient> (Gmail sent-ID `1a174e38b660ee44`); run manifest delivery_status set to `sent`.
+
 ## Known pitfall: macOS WeasyPrint PDF rendering
 
 On macOS, `dry-run` / `run` can pass fetch, score, and staging but die at the final PDF render with `OSError: cannot load library 'libgobject-2.0-0'`. Installing the Homebrew glib/pango stack is NOT sufficient — uv-built CPythons carry no rpath to the Homebrew prefix, so dlopen cannot find the libraries. Verify the fix first:

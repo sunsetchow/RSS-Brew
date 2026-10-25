@@ -551,6 +551,27 @@ def main() -> None:
             },
         )
 
+        # Email delivery (2026-10-25 decision: email mode replaces the PDF
+        # artifact). Non-fatal: a failed send must not flip the run to failed;
+        # the digest is already committed and published at this point.
+        email_to = os.environ.get("RSS_BREW_EMAIL_TO", "").strip()
+        if email_to:
+            email_cmd = [
+                args.python,
+                str(SCRIPT_DIR / "email_digest.py"),
+                "--digest",
+                str(staged_digest),
+                "--day",
+                day,
+                "--to",
+                email_to,
+            ]
+            email_account = os.environ.get("RSS_BREW_EMAIL_FROM_ACCOUNT", "").strip()
+            if email_account:
+                email_cmd += ["--account", email_account]
+            if run_cmd(email_cmd) != 0:
+                print("[orchestrator] WARNING: digest email delivery failed", file=sys.stderr)
+
         print("[orchestrator] DONE")
 
     except Exception as exc:
