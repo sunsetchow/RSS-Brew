@@ -233,6 +233,10 @@ def _call_deepseek(prompt: str, config: PhaseModelConfig, client: Any) -> str:
     last_err: Optional[Exception] = None
     for attempt in range(1, attempts + 1):
         try:
+            extra: dict = {}
+            if "volces.com" in config.get("base_url", ""):
+                # Doubao seed models default to thinking; disable for cheap bulk scoring.
+                extra["extra_body"] = {"thinking": {"type": "disabled"}}
             resp = client.chat.completions.create(
                 model=config["model"],
                 messages=[
@@ -241,6 +245,7 @@ def _call_deepseek(prompt: str, config: PhaseModelConfig, client: Any) -> str:
                 ],
                 temperature=0,
                 timeout=config["timeout"],
+                **extra,
             )
             msg = resp.choices[0].message.content if resp.choices else ""
             if not msg:

@@ -65,6 +65,14 @@ This skill is no longer just a loose script bundle. It is now a working app-wrap
 - Health-check the venv before a run: `./venv/bin/python --version`. A venv bound to a specific uv CPython breaks (dyld `libpython` load errors) when that interpreter is upgraded away — recreate the venv rather than debugging it.
 - RSS-Brew has no standing cron schedule; runs are manual unless a cronjob is created. Before assuming a schedule exists or needs restoring, list cron jobs and match on rss-brew by name — do not trust cron IDs recalled from memory, they may belong to other projects.
 
+## Scoring provider (ARK Agent Plan, verified 2026-10-25)
+
+- Scoring config lives in `.env` at the skill root (chmod 600, git-ignored): `DEEPSEEK_BASE_URL`, `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL`. Source it before runs: `set -a; source .env; set +a`.
+- The key is the ARK **Agent Plan** dedicated key (`Scene=RealAgentPlanPersonal`), exported via `arkcli profile apikey get --plain` into `.env`. It is NOT a normal-pool key.
+- Critical pitfall: Agent Plan keys only authenticate against the plan gateway `https://ark.cn-beijing.volces.com/api/plan/v3` — the ordinary `/api/v3` returns 401 `AuthenticationError` even though the key itself is valid. To diagnose credential/gateway mismatches, compare `arkcli api arkruntime.create_chat_completion --debug` (prints working URL + sha256 of the credential header) against the local key.
+- Model: `doubao-seed-2-1-lite-260915` (lite tier, JSON-compliant). Both scoring phases auto-disable doubao thinking (`extra_body={"thinking":{"type":"disabled"}}` when base_url contains `volces.com`) to avoid burning reasoning tokens on bulk scoring.
+- Verified end-to-end 2026-10-25: `phase_model_score.py` scored 1 real article through the production path; ~350 tokens/article with thinking off; Agent Plan Medium monthly quota headroom ~99%.
+
 ## Known pitfall: macOS WeasyPrint PDF rendering
 
 On macOS, `dry-run` / `run` can pass fetch, score, and staging but die at the final PDF render with `OSError: cannot load library 'libgobject-2.0-0'`. Installing the Homebrew glib/pango stack is NOT sufficient — uv-built CPythons carry no rpath to the Homebrew prefix, so dlopen cannot find the libraries. Verify the fix first:
