@@ -73,6 +73,14 @@ This skill is no longer just a loose script bundle. It is now a working app-wrap
 - Model: `doubao-seed-2-1-lite-260915` (lite tier, JSON-compliant). Both scoring phases auto-disable doubao thinking (`extra_body={"thinking":{"type":"disabled"}}` when base_url contains `volces.com`) to avoid burning reasoning tokens on bulk scoring.
 - Verified end-to-end 2026-10-25: `phase_model_score.py` scored 1 real article through the production path; ~350 tokens/article with thinking off; Agent Plan Medium monthly quota headroom ~99%.
 
+## TypeSafe Jev scoring (added 2026-10-25)
+
+- `scripts/scoring_questions.py` — single source of truth for question wording: 5 dimension Scores (`value_insight`, `relevance`, `depth_data`, `authority`, `objectivity`; levels 0-4 written as concrete situations, normalized /4 then summed in code) + 1 speculative aggregator Noul. State uses named fields (reader_profile/title/source/published/content, content capped 6000 chars).
+- `scripts/phase_jev_score.py` — Jev scorer, field-compatible with `phase_model_score.py` output (`score`/`model_score`/`confidence` + `jev_*` extras). Usage: `set -a; source .env; set +a; ./venv/bin/python scripts/phase_jev_score.py --input new-articles.json --output scored.json --workers 4`. Requires `TYPESAFE_API_KEY` in `.env`. Failed API calls surface as `score_error` rows, never defaulted to a score.
+- Verified 2026-10-25 on 5 staging articles: 0 failures. Comparison vs doubao on the same articles: Spearman 0.30, MAE 1.5 — Jev judges strictly what is in the state (one-line RSS teasers → `depth_data` ≈ 0), while doubao inflated scores from source authority. Neither is "wrong"; they measure different things.
+- **Decided (Richard, 2026-10-25): strict two-stage semantics.** Teaser stage only filters "worth opening" topics with Jev's strict scores kept as-is; the deep set (5/day) gets a full-text fetch + Jev re-score before generation. doubao/ARK remains only for deep-set text generation, not bulk scoring.
+- Next steps (not yet built): (1) env switch in `run_pipeline_v2.py` to select the scorer (default stays doubao until two-stage lands), (2) deep-set full-text fetch + re-score step, (3) review `low_confidence_threshold` guardrail against Jev's calibrated confidence (Jev min-confidence runs 0.0-0.52 on teasers), (4) cron schedule decision (RSS-Brew currently has no standing cron).
+
 ## Known pitfall: macOS WeasyPrint PDF rendering
 
 On macOS, `dry-run` / `run` can pass fetch, score, and staging but die at the final PDF render with `OSError: cannot load library 'libgobject-2.0-0'`. Installing the Homebrew glib/pango stack is NOT sufficient — uv-built CPythons carry no rpath to the Homebrew prefix, so dlopen cannot find the libraries. Verify the fix first:
