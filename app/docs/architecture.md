@@ -25,7 +25,7 @@ V1 does **not** rewrite business semantics. It creates a reliable application co
 
 ### Runtime data root
 Default:
-- `/root/workplace/2 Areas/rss-brew-data`
+- `~/rss-brew-data`
 
 This contains operational state such as:
 - `run-records/`
@@ -110,7 +110,7 @@ Current purpose:
 A key V1 requirement is that delegated legacy scripts must run using the existing RSS-Brew virtual environment.
 
 Preferred interpreter:
-- `/root/.openclaw/workspace/skills/rss-brew/venv/bin/python`
+- `~/rss-brew/venv/bin/python`
 
 Fallback:
 - `sys.executable`

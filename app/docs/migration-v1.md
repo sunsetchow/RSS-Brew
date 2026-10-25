@@ -49,7 +49,7 @@ A duplicated `else` block in `scripts/run_pipeline_v2.py` caused a syntax error.
 `rss_brew.cli` originally delegated using `sys.executable`, which failed on real runs due to missing dependencies (for example `pydantic`) in the system Python environment.
 
 The CLI now prefers:
-- `/root/.openclaw/workspace/skills/rss-brew/venv/bin/python`
+- `~/rss-brew/venv/bin/python`
 
 and falls back to `sys.executable` only if the venv interpreter is unavailable.
 
@@ -67,7 +67,7 @@ Verified:
 
 ### Validation C — CLI inspect path
 Verified:
-- `PYTHONPATH=app/src python3 -m rss_brew.cli inspect latest --data-root /root/workplace/2 Areas/rss-brew-data`
+- `PYTHONPATH=app/src python3 -m rss_brew.cli inspect latest --data-root ~/rss-brew-data`
 
 ### Validation D — CLI dry-run path
 Verified:
@@ -80,7 +80,7 @@ Verified with:
 - `PYTHONPATH=app/src`
 - `RSS_BREW_PHASE_A_LIMIT=5`
 - `RSS_BREW_ENV=dev`
-- `python3 -m rss_brew.cli run --data-root /root/workplace/2 Areas/rss-brew-data --debug`
+- `python3 -m rss_brew.cli run --data-root ~/rss-brew-data --debug`
 
 Observed result:
 - run completed with `status=committed`

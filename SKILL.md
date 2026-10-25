@@ -18,18 +18,18 @@ Use this skill when you need to:
 Use the app CLI from the skill root:
 
 ```bash
-cd /root/.openclaw/workspace/skills/rss-brew
+cd ~/rss-brew
 export PYTHONPATH=app/src
-python3 -m rss_brew.cli --help
+./venv/bin/python -m rss_brew.cli --help
 ```
 
 Common commands:
 
 ```bash
-python3 -m rss_brew.cli inspect latest --data-root '/root/workplace/2 Areas/rss-brew-data'
-python3 -m rss_brew.cli dry-run --data-root '/root/workplace/2 Areas/rss-brew-data' --debug
-python3 -m rss_brew.cli run --data-root '/root/workplace/2 Areas/rss-brew-data' --debug
-python3 -m rss_brew.cli delivery update --data-root '/root/workplace/2 Areas/rss-brew-data' --status sent
+./venv/bin/python -m rss_brew.cli inspect latest --data-root '~/rss-brew-data'
+./venv/bin/python -m rss_brew.cli dry-run --data-root '~/rss-brew-data' --debug
+./venv/bin/python -m rss_brew.cli run --data-root '~/rss-brew-data' --debug
+./venv/bin/python -m rss_brew.cli delivery update --data-root '~/rss-brew-data' --status sent
 ```
 
 ## Current architecture reality
@@ -51,9 +51,27 @@ RSS-Brew is in an in-place app-ification state:
 ## Current default data root
 
 ```bash
-/root/workplace/2 Areas/rss-brew-data
+~/rss-brew-data
 ```
 
 ## Important note
 
 This skill is no longer just a loose script bundle. It is now a working app-wrapper around the legacy RSS-Brew runtime. Prefer the app CLI for new operations while keeping legacy scripts intact during migration.
+
+## Runtime environment (verified)
+
+- Single code copy since 2026-10-25: this skill dir (`~/rss-brew`) is the runtime source of truth and the git repo (remote: `git@github.com:sunsetchow/rss-brew.git`). The former duplicate at `~/.openclaw/workspace/skills/rss-brew` was deleted.
+- venv rebuilt 2026-10-25 with `uv venv --python 3.12` + `uv pip install -r requirements.txt` (weasyprint 68.1 now pinned in requirements.txt). CLI `--help`/`inspect` also load with system `python3` + `PYTHONPATH=app/src`, but use `./venv/bin/python` for full runs.
+- Health-check the venv before a run: `./venv/bin/python --version`. A venv bound to a specific uv CPython breaks (dyld `libpython` load errors) when that interpreter is upgraded away — recreate the venv rather than debugging it.
+- RSS-Brew has no standing cron schedule; runs are manual unless a cronjob is created. Before assuming a schedule exists or needs restoring, list cron jobs and match on rss-brew by name — do not trust cron IDs recalled from memory, they may belong to other projects.
+
+## Known pitfall: macOS WeasyPrint PDF rendering
+
+On macOS, `dry-run` / `run` can pass fetch, score, and staging but die at the final PDF render with `OSError: cannot load library 'libgobject-2.0-0'`. Installing the Homebrew glib/pango stack is NOT sufficient — uv-built CPythons carry no rpath to the Homebrew prefix, so dlopen cannot find the libraries. Verify the fix first:
+
+```bash
+cd ~/rss-brew
+DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix)/lib" ./venv/bin/python -c "import weasyprint; print(weasyprint.__version__)"
+```
+
+Then export `DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix)/lib"` for the pipeline run. Render fix verified 2026-10-25: the failed 2026-09-03 staging digest rendered successfully to PDF with the rebuilt venv + this env var. After a render failure, the staged JSON/Markdown under `.staging/<run_id>/` is still readable — recover with a fresh run, not a resume (see `references/retry-architecture.md`).

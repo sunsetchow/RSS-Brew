@@ -13,7 +13,10 @@ DOCS_ROOT = APP_ROOT / "docs"
 TESTS_ROOT = APP_ROOT / "tests"
 
 DEFAULT_DATA_ROOT = Path(
-    os.environ.get("RSS_BREW_DATA_ROOT", "/root/workplace/2 Areas/rss-brew-data")
+    os.environ.get(
+        "RSS_BREW_DATA_ROOT",
+        "~/rss-brew-data",
+    )
 )
 
 

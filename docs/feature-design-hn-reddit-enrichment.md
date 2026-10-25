@@ -212,7 +212,7 @@ def enrich_articles(payload: dict, min_score: int, tavily_cfg: dict) -> dict:
 职责：轻量 Tavily client 封装（避免把 phase 脚本写得过重）。
 
 参考：
-- `/root/.openclaw/workspace/skills/openclaw-tavily-search/scripts/tavily_search.py`
+- `~/path/to/openclaw-tavily-search/scripts/tavily_search.py`
 
 实现要求：
 - 读取 `TAVILY_API_KEY`（`~/.openclaw/.env`）

@@ -24,7 +24,7 @@ def write_json(path: Path, payload: Any) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Update RSS-Brew delivery state without mutating pipeline state")
-    ap.add_argument("--data-root", default="/root/workplace/2 Areas/rss-brew-data")
+    ap.add_argument("--data-root", default="~/rss-brew-data")
     ap.add_argument("--status", required=True, choices=["sent", "failed", "pending"])
     ap.add_argument("--message", default="")
     args = ap.parse_args()

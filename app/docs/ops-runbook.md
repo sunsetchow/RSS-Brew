@@ -9,14 +9,14 @@ Operationally, RSS-Brew can now be run through the new CLI while still delegatin
 
 ## Environment
 Project root:
-- `/root/.openclaw/workspace/skills/rss-brew`
+- `~/rss-brew`
 
 Default data root:
-- `/root/workplace/2 Areas/rss-brew-data`
+- `~/rss-brew-data`
 
 Recommended runtime environment:
 ```bash
-cd /root/.openclaw/workspace/skills/rss-brew
+cd ~/rss-brew
 export PYTHONPATH=app/src
 ```
 
@@ -56,23 +56,23 @@ python3 -m rss_brew.cli --help
 
 ### Inspect latest run
 ```bash
-python3 -m rss_brew.cli inspect latest --data-root '/root/workplace/2 Areas/rss-brew-data'
+python3 -m rss_brew.cli inspect latest --data-root '~/rss-brew-data'
 ```
 
 ### Dry run
 ```bash
-python3 -m rss_brew.cli dry-run --data-root '/root/workplace/2 Areas/rss-brew-data' --debug
+python3 -m rss_brew.cli dry-run --data-root '~/rss-brew-data' --debug
 ```
 
 ### Real small-run
 ```bash
-python3 -m rss_brew.cli run --data-root '/root/workplace/2 Areas/rss-brew-data' --debug
+python3 -m rss_brew.cli run --data-root '~/rss-brew-data' --debug
 ```
 
 ### Update delivery status
 ```bash
 python3 -m rss_brew.cli delivery update \
-  --data-root '/root/workplace/2 Areas/rss-brew-data' \
+  --data-root '~/rss-brew-data' \
   --status sent
 ```
 
@@ -80,7 +80,7 @@ or
 
 ```bash
 python3 -m rss_brew.cli delivery update \
-  --data-root '/root/workplace/2 Areas/rss-brew-data' \
+  --data-root '~/rss-brew-data' \
   --status failed \
   --message 'delivery failed details here'
 ```
@@ -91,19 +91,19 @@ python3 -m rss_brew.cli delivery update \
 
 ### 1) Latest manifest pointer
 ```bash
-python3 -m rss_brew.cli inspect latest --data-root '/root/workplace/2 Areas/rss-brew-data'
+python3 -m rss_brew.cli inspect latest --data-root '~/rss-brew-data'
 ```
 
 ### 2) CURRENT pointer
 Check:
 ```bash
-/root/workplace/2 Areas/rss-brew-data/daily/YYYY-MM-DD/CURRENT
+~/rss-brew-data/daily/YYYY-MM-DD/CURRENT
 ```
 
 ### 3) Published output exists
 Check:
 ```bash
-/root/workplace/2 Areas/rss-brew-data/daily/YYYY-MM-DD/<run_id>/
+~/rss-brew-data/daily/YYYY-MM-DD/<run_id>/
 ```
 
 ### 4) Delivery status
@@ -120,7 +120,7 @@ This is expected in V1. The app wrapper is operational, but runtime semantics st
 ### Preferred interpreter is the skill venv
 The CLI is configured to prefer:
 ```bash
-/root/.openclaw/workspace/skills/rss-brew/venv/bin/python
+~/rss-brew/venv/bin/python
 ```
 This is required for real execution because system Python may not have RSS-Brew dependencies.
 

@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List
 from urllib.parse import urlparse
+import sys
 
 
 def parse_digest(md_path: Path) -> Dict[str, Any]:
@@ -288,7 +289,7 @@ def main() -> None:
     html_path.write_text(html_doc, encoding='utf-8')
 
     import subprocess
-    subprocess.run(['weasyprint', str(html_path), str(pdf_path)], check=True)
+    subprocess.run([sys.executable, '-m', 'weasyprint', str(html_path), str(pdf_path)], check=True)
     print(pdf_path)
 
 

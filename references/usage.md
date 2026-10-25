@@ -16,13 +16,13 @@ Current reality:
 
 ## Recommended working directory
 ```bash
-cd /root/.openclaw/workspace/skills/rss-brew
+cd ~/rss-brew
 export PYTHONPATH=app/src
 ```
 
 ## Recommended real data root
 ```bash
-/root/workplace/2 Areas/rss-brew-data
+~/rss-brew-data
 ```
 
 ## Main commands
@@ -35,13 +35,13 @@ python3 -m rss_brew.cli --help
 ### Inspect latest run
 ```bash
 python3 -m rss_brew.cli inspect latest \
-  --data-root '/root/workplace/2 Areas/rss-brew-data'
+  --data-root '~/rss-brew-data'
 ```
 
 ### Dry run
 ```bash
 python3 -m rss_brew.cli dry-run \
-  --data-root '/root/workplace/2 Areas/rss-brew-data' \
+  --data-root '~/rss-brew-data' \
   --debug
 ```
 
@@ -51,14 +51,14 @@ Recommended conservative settings:
 export RSS_BREW_PHASE_A_LIMIT=5
 export RSS_BREW_ENV=dev
 python3 -m rss_brew.cli run \
-  --data-root '/root/workplace/2 Areas/rss-brew-data' \
+  --data-root '~/rss-brew-data' \
   --debug
 ```
 
 ### Update delivery status
 ```bash
 python3 -m rss_brew.cli delivery update \
-  --data-root '/root/workplace/2 Areas/rss-brew-data' \
+  --data-root '~/rss-brew-data' \
   --status sent
 ```
 
@@ -66,7 +66,7 @@ or
 
 ```bash
 python3 -m rss_brew.cli delivery update \
-  --data-root '/root/workplace/2 Areas/rss-brew-data' \
+  --data-root '~/rss-brew-data' \
   --status failed \
   --message 'delivery failed details here'
 ```

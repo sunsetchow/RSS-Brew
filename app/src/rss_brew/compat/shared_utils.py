@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
@@ -107,10 +108,11 @@ def openclaw_agent_completion(model_alias: str, system_prompt: str, user_prompt:
     """
 
     session_id = f"rss-brew-{model_alias.lower()}-{int(datetime.utcnow().timestamp())}-{uuid4().hex[:8]}"
+    openclaw_bin = shutil.which("openclaw") or "/opt/homebrew/bin/openclaw"
     msg = f"/model {model_alias}\n\nSYSTEM:\n{system_prompt}\n\nUSER:\n{user_prompt}\n\nReturn ONLY the JSON.".strip()
 
     cmd = [
-        "/usr/bin/openclaw",
+        openclaw_bin,
         "agent",
         "--local",
         "--session-id",

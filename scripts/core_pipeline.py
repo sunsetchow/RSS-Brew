@@ -295,22 +295,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="RSS-Brew core pipeline")
     parser.add_argument(
         "--sources",
-        default="/root/workplace/2 Areas/rss-brew-data/sources.yaml",
+        default="~/rss-brew-data/sources.yaml",
         help="Path to sources.yaml",
     )
     parser.add_argument(
         "--dedup",
-        default="/root/workplace/2 Areas/rss-brew-data/processed-index.json",
+        default="~/rss-brew-data/processed-index.json",
         help="Path to dedup index JSON",
     )
     parser.add_argument(
         "--metadata",
-        default="/root/workplace/2 Areas/rss-brew-data/metadata.json",
+        default="~/rss-brew-data/metadata.json",
         help="Path to metadata JSON",
     )
     parser.add_argument(
         "--output",
-        default="/root/workplace/2 Areas/rss-brew-data/new-articles.json",
+        default="~/rss-brew-data/new-articles.json",
         help="Path to output JSON",
     )
     parser.add_argument(
@@ -321,7 +321,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--run-stats-dir",
-        default="/root/workplace/2 Areas/rss-brew-data/run-stats",
+        default="~/rss-brew-data/run-stats",
         help="Path to run-stats output directory",
     )
     args = parser.parse_args()

@@ -175,7 +175,7 @@ def promote_winner_outputs(
 def main() -> None:
     ap = argparse.ArgumentParser(description="RSS-Brew token-saving pipeline v2 orchestrator")
     ap.add_argument("--python", default=sys.executable, help="Python interpreter for sub-steps")
-    ap.add_argument("--data-root", default="/root/workplace/2 Areas/rss-brew-data")
+    ap.add_argument("--data-root", default="~/rss-brew-data")
     ap.add_argument("--sources", default=None)
     ap.add_argument("--dedup", default=None)
     ap.add_argument("--metadata", default=None)
