@@ -268,22 +268,26 @@ def main() -> None:
             write_json(staged_metadata, {})
 
         if not args.skip_core:
-            code = run_cmd(
-                [
-                    args.python,
-                    str(SCRIPT_DIR / "core_pipeline.py"),
-                    "--sources",
-                    str(sources),
-                    "--dedup",
-                    str(staged_dedup),
-                    "--metadata",
-                    str(staged_metadata),
-                    "--output",
-                    str(staged_new),
-                    "--run-stats-dir",
-                    str(staging_run_stats_dir),
-                ]
-            )
+            core_cmd = [
+                args.python,
+                str(SCRIPT_DIR / "core_pipeline.py"),
+                "--sources",
+                str(sources),
+                "--dedup",
+                str(staged_dedup),
+                "--metadata",
+                str(staged_metadata),
+                "--output",
+                str(staged_new),
+                "--run-stats-dir",
+                str(staging_run_stats_dir),
+            ]
+            # Lookback window (2026-10-25): default 24h for daily cadence
+            # (was core_pipeline's 48h default). Env override for catch-up runs.
+            lookback = os.environ.get("RSS_BREW_LOOKBACK_HOURS", "24").strip()
+            if lookback.isdigit() and int(lookback) > 0:
+                core_cmd += ["--hours", lookback]
+            code = run_cmd(core_cmd)
             if code != 0:
                 raise RuntimeError(f"core_pipeline_failed:{code}")
         else:
