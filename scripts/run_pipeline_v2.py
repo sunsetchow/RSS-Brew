@@ -39,9 +39,9 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def run_cmd(cmd: list[str]) -> int:
+def run_cmd(cmd: list[str], env: dict[str, str] | None = None) -> int:
     print("[orchestrator] $", " ".join(cmd))
-    res = subprocess.run(cmd)
+    res = subprocess.run(cmd, env=env)
     if res.returncode != 0:
         print(f"[orchestrator] ERROR: command failed with code {res.returncode}", file=sys.stderr)
     return res.returncode
@@ -435,7 +435,17 @@ def main() -> None:
                 "--pdf-output",
                 str(staged_pdf),
             ]
-            code = run_cmd(render_cmd)
+            # uv-built CPython has no rpath to the Homebrew prefix; WeasyPrint
+            # dlopens gobject/pango and fails without this fallback path.
+            render_env = dict(os.environ)
+            brew_bin = shutil.which("brew")
+            if brew_bin:
+                # `brew --prefix` equivalent: the binary lives at <prefix>/bin/brew.
+                render_env.setdefault(
+                    "DYLD_FALLBACK_LIBRARY_PATH",
+                    str(Path(brew_bin).resolve().parent.parent / "lib"),
+                )
+            code = run_cmd(render_cmd, env=render_env)
             if code != 0:
                 raise RuntimeError(f"render_digest_pdf_failed:{code}")
 

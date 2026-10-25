@@ -239,7 +239,7 @@ def main() -> None:
             "Default is disabled until topic normalization is production-ready."
         ),
     )
-    ap.add_argument("--low-confidence-threshold", type=float, default=0.4)
+    ap.add_argument("--low-confidence-threshold", type=float, default=0.2)
     ap.add_argument("--disable-top3-low-confidence-block", action="store_true")
     args = ap.parse_args()
 
