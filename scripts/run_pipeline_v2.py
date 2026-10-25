@@ -315,21 +315,36 @@ def main() -> None:
             if code != 0:
                 raise RuntimeError(f"phase_rule_filter_failed:{code}")
 
-            phase_a_cmd = [
-                args.python,
-                str(SCRIPT_DIR / "phase_model_score.py"),
-                "--input",
-                str(staged_rule_filtered),
-                "--output",
-                str(staged_model_scored),
-                "--model",
-                "CHEAP",
-            ]
+            # Scorer selection: doubao (default, LLM prompt-and-parse) or jev
+            # (TypeSafe System One, typed questions). Both write the same
+            # scored-articles schema. Jev requires TYPESAFE_API_KEY in env.
+            scorer = os.environ.get("RSS_BREW_SCORER", "doubao").strip().lower()
+            if scorer == "jev":
+                phase_a_cmd = [
+                    args.python,
+                    str(SCRIPT_DIR / "phase_jev_score.py"),
+                    "--input",
+                    str(staged_rule_filtered),
+                    "--output",
+                    str(staged_model_scored),
+                ]
+            else:
+                phase_a_cmd = [
+                    args.python,
+                    str(SCRIPT_DIR / "phase_model_score.py"),
+                    "--input",
+                    str(staged_rule_filtered),
+                    "--output",
+                    str(staged_model_scored),
+                    "--model",
+                    "CHEAP",
+                ]
             limit = os.environ.get("RSS_BREW_PHASE_A_LIMIT", "").strip()
             env_mode = os.environ.get("RSS_BREW_ENV", "").strip().lower()
             if (args.debug or env_mode == "dev") and limit.isdigit() and int(limit) > 0:
                 phase_a_cmd += ["--limit", limit]
-            if args.mock:
+            if args.mock and scorer != "jev":
+                # --mock is a phase_model_score-only flag; the Jev scorer has no mock path.
                 phase_a_cmd.append("--mock")
             code = run_cmd(phase_a_cmd)
             if code != 0:
