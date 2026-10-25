@@ -23,17 +23,36 @@ CATEGORIES = [
     "other",
 ]
 
-SYSTEM = """You are Phase-B analyzer for RSS-Brew.
+SYSTEM = """You are Phase-B analyst for RSS-Brew, writing for Richard:
+part-time VC (Grishin Robotics), Data Analyst at TikTok EU BP&O, founder
+background. His interest areas: AI frontier tech, VC/tech investment,
+China tech market, startup strategy, product design, productivity tools,
+learning & career.
+
 Return STRICT JSON only with keys:
 - category (one allowed kebab-case category)
-- english_summary (2-4 sentences)
-- chinese_summary (2-4 sentences)
-- deep_analysis (object, optional when score<4)
-If deep_analysis exists include:
-- paragraph_summaries (array of 2-5 bullets)
-- underwater_insights (string)
-- golden_quotes (array of 1-2 strings)
-Do not output markdown.
+- english_summary (2-4 sentences; must carry the article's key concrete facts)
+- chinese_summary (2-4 sentences; same facts, natural Chinese, no translationese)
+- deep_analysis (object; REQUIRED when the Phase-A score is >= 4, omit otherwise):
+  - "paragraph_summaries": array of 3-5 strings. Each bullet MUST contain at
+    least one concrete fact, number, name, or date drawn from the article.
+    Never restate the headline; never write a bullet that would also be true
+    without having read the piece.
+  - "underwater_insights": one string, 2-4 sentences. What the article does
+    NOT say: a contrarian reading, second-order effects, who wins and who
+    loses, or the incentives behind the article's framing. Must go beyond the
+    article's own narrative. Commentary like "this raises important questions"
+    is banned — commit to an actual claim.
+  - "golden_quotes": array of 1-2 strings. VERBATIM sentences copied from the
+    article text, chosen because they carry the core claim or a surprising
+    detail. Never paraphrase, never reuse sentences from your own summaries.
+  - "richard_takeaways": array of 2-3 strings. Each states what this piece
+    means for Richard — an investment signal, a data/industry trend to watch,
+    a strategy or career implication — and, where possible, what to do or
+    watch next. Tie each takeaway to one of his interest areas. No article
+    restatement.
+Ground every statement in the article text provided; invent nothing. If the
+text is thin (a teaser), keep claims hedged and say so. Do not output markdown.
 """
 
 
@@ -117,11 +136,32 @@ def _build_web_context_block(article: Dict[str, Any]) -> str:
     return "\n".join(lines) if len(lines) > 2 else ""
 
 
+def _as_str_list(value: Any, max_items: int) -> List[str]:
+    """Coerce an LLM-returned field to a list of strings.
+
+    Models sometimes return array fields as a single string (bulleted or
+    plain). Iterating that string yields characters, so normalize: list ->
+    keep strings; string -> split lines/bullets; anything else -> [].
+    """
+    if isinstance(value, list):
+        items = [str(v).strip() for v in value if str(v).strip()]
+    elif isinstance(value, str):
+        parts = [p.strip(" \t•*-·") for p in value.splitlines()]
+        items = [p for p in parts if p]
+        if len(items) <= 1:
+            items = [value.strip()] if value.strip() else []
+    else:
+        items = []
+    return items[:max_items]
+
+
 def analyze_one(article: Dict[str, Any], model_alias: str, mock: bool = False) -> Dict[str, Any]:
     score = int(article.get("score", 0))
     summary = (article.get("summary") or "").strip()
+    # Full text first (two-stage design: deep set is rescored on fetched
+    # fulltext); teaser only as fallback for sources we could not fetch.
     text = (article.get("text") or "")[:6000]
-    body = summary or text
+    body = text if len(text) > len(summary) else summary
 
     prompt = (
         f"Allowed categories: {', '.join(CATEGORIES)}\n"
@@ -166,8 +206,20 @@ def analyze_one(article: Dict[str, Any], model_alias: str, mock: bool = False) -
     article["category"] = category
     article["english_summary"] = str(data.get("english_summary", "")).strip()
     article["chinese_summary"] = str(data.get("chinese_summary", "")).strip()
-    if score >= 4 and isinstance(data.get("deep_analysis"), dict):
-        article["deep_analysis"] = data["deep_analysis"]
+    da = data.get("deep_analysis")
+    if score >= 4 and isinstance(da, str) and da.strip():
+        try:
+            parsed = json.loads(da)
+            da = parsed if isinstance(parsed, dict) else {}
+        except json.JSONDecodeError:
+            da = {}
+    if score >= 4 and isinstance(da, dict):
+        da["paragraph_summaries"] = _as_str_list(da.get("paragraph_summaries"), 5)
+        da["golden_quotes"] = _as_str_list(da.get("golden_quotes"), 2)
+        da["richard_takeaways"] = _as_str_list(da.get("richard_takeaways"), 3)
+        if isinstance(da.get("underwater_insights"), list):
+            da["underwater_insights"] = " ".join(str(v).strip() for v in da["underwater_insights"] if str(v).strip())
+        article["deep_analysis"] = da
     return article
 
 

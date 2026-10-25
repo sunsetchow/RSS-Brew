@@ -69,7 +69,7 @@ def build_digest(
         ]
         # --- UPDATED DEEP ANALYSIS CUTOFF ---
         # Changed from old legacy 'score >= 4' to new 'final_score >= 6.0'
-        if final_score >= 6.0 and isinstance(a.get("deep_analysis"), dict):
+        if isinstance(a.get("deep_analysis"), dict):
             d = a["deep_analysis"]
             lines.append("- Deep Analysis:")
             for b in (d.get("paragraph_summaries") or [])[:5]:
@@ -81,6 +81,11 @@ def build_digest(
                 lines.append("  - Golden Quotes:")
                 for q in quotes[:2]:
                     lines.append(f"    - \"{q}\"")
+            takeaways = d.get("richard_takeaways") or []
+            if takeaways:
+                lines.append("  - Takeaways for Richard:")
+                for t in takeaways[:3]:
+                    lines.append(f"    - {t}")
         # Further Reading from enrichment
         web_context = (a.get("enrichment") or {}).get("web_context") or []
         if isinstance(web_context, list) and web_context:
