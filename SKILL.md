@@ -65,6 +65,13 @@ This skill is no longer just a loose script bundle. It is now a working app-wrap
 - Health-check the venv before a run: `./venv/bin/python --version`. A venv bound to a specific uv CPython breaks (dyld `libpython` load errors) when that interpreter is upgraded away — recreate the venv rather than debugging it.
 - RSS-Brew has no standing cron schedule; runs are manual unless a cronjob is created. Before assuming a schedule exists or needs restoring, list cron jobs and match on rss-brew by name — do not trust cron IDs recalled from memory, they may belong to other projects.
 
+## Jev scoring path (phase_jev_score.py, experimental 2026-10-25)
+
+- TypeSafe Jev (System One judgment model) as an alternative scorer. Question wording lives in `scripts/scoring_questions.py` (single source of truth); decision logic (normalize 0-4 levels → /4 → sum to model_score 0-5, min-confidence, aggregator gate) stays in `scripts/phase_jev_score.py`. Output is field-compatible with `phase_model_score.py` for rank/distribute (`score`, `model_score`, `confidence`), plus `jev_dimensions`, `jev_aggregator_probability`, `scored_by`.
+- Requires `TYPESAFE_API_KEY` in `.env` (typesafe-sdk installed in venv). Usage: `set -a; source .env; set +a; ./venv/bin/python scripts/phase_jev_score.py --input new-articles.json --output scored-articles.json --workers 5`.
+- Verified 2026-10-25 on 10 fresh TechCrunch articles with full text: Jev 10/10 in 1.07s (5 workers) vs doubao-seed-2-1-lite 10/10 in 46s (~43x). Top-4 overlap between engines; doubao produced ties (5x 2.70), Jev a continuous distribution. `jev_aggregator_probability` cleanly flagged roundups/quick takes (AI graveyard 0.84, wearables listicle 0.84, Starlink quick take 0.75) vs original reporting (Cyberselfish interview 0.09, Block voice model 0.19).
+- Known behavior: on thin input (feed summary only, ~100 chars) Jev returns low scores + near-zero depth_data + low confidence instead of inventing a high score — desirable for a digest (unfetched full text should demote an article). Not yet wired into core_pipeline main chain.
+
 ## Scoring provider (ARK Agent Plan, verified 2026-10-25)
 
 - Scoring config lives in `.env` at the skill root (chmod 600, git-ignored): `DEEPSEEK_BASE_URL`, `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL`. Source it before runs: `set -a; source .env; set +a`.
