@@ -77,7 +77,7 @@ This skill is no longer just a loose script bundle. It is now a working app-wrap
 - Strict two-stage semantics (user-confirmed, wired): `RSS_BREW_SCORER=jev` selects `phase_jev_score.py` for phase A in `run_pipeline_v2.py` (default stays doubao; `--mock` is doubao-only). `RSS_BREW_DEEPSET_RESCORE=1` runs `scripts/phase_deepset_rescore.py` between rank/distribute and phase_b: Tavily Extract → direct HTTP + trafilatura → teaser fallback, adding provenance fields (`fulltext_source`, `fulltext_chars`, `teaser_model_score` — rank output carries the teaser baseline in `final_score`). doubao/ARK remains only for deep-set text generation.
 - Verified on the 2026-09-03 staging deep set: 5/5 fetched via Tavily, full-text scores 2.56–3.75 with healthy dimension spread (teaser `depth_data` ≈0 recovered to 0.49–0.74).
 - Guardrail recalibrated for Jev's calibrated min-confidence (user-confirmed): keep the top-3 low-confidence block, `--low-confidence-threshold` default 0.4 → 0.2; phase_b analysis text cap raised 1800 → 6000 so full text feeds analysis.
-- Remaining: first full-pipeline run with both env flags; phase_b runs on `VERTEX_PRO` and degrades gracefully if the Vertex API is disabled — decide whether to move it to ARK if 403 persists; cron scheduling still undecided (no standing cron).
+- Status after the first full pipeline run: both env flags (`RSS_BREW_SCORER=jev` + `RSS_BREW_DEEPSET_RESCORE=1`) worked end-to-end and the run committed normally. phase_b runs on the `ARK_ANALYZE` alias (direct ARK gateway via `shared_utils.ark_completion`, smoke-tested); the Vertex path was disabled (403) and is no longer the default. Remaining: cron scheduling still undecided (no standing cron).
 - Pitfalls: `shared_utils.load_json`/`write_json` take `pathlib.Path`, not `str` — wrap CLI args in `Path(...)` or they raise `AttributeError` on `.exists()`/`.parent`. The Tavily key lives in `~/.openclaw/.env`, not the skill `.env`; `tavily_client._load_api_key()` already falls back there — reuse it instead of adding a second loader.
 
 ## Scoring provider (ARK Agent Plan, verified 2026-10-25)
@@ -90,11 +90,11 @@ This skill is no longer just a loose script bundle. It is now a working app-wrap
 
 ## Delivery: email mode (decided 2026-10-25)
 
-- PDF render is **opt-in** (`RSS_BREW_RENDER_PDF=1`); the WeasyPrint/DYLD fix above stays documented for when it is re-enabled. Email mode replaces the PDF artifact.
+- PDF render is **opt-in** (`RSS_BREW_RENDER_PDF=1`); the WeasyPrint/DYLD fix below stays documented for when it is re-enabled. Email mode replaces the PDF artifact.
 - `scripts/email_digest.py` sends the committed digest markdown via the **gog Gmail CLI** (`gog gmail send --body-file`, non-interactive OAuth as `<recipient>`). agently-cli was rejected for automation: its two-phase confirmation cannot run unattended.
 - Runner wiring: set `RSS_BREW_EMAIL_TO` (comma-separated recipients) and optionally `RSS_BREW_EMAIL_FROM_ACCOUNT` before `run_pipeline_v2.py`. The email step runs after commit/promotion and is non-fatal on failure.
-- Recipient (Richard decision): `<alternate-recipient>`, full digest (deep set + other set, markdown body).
-- Verified 2026-10-25: 2026-10-25 digest delivered to <alternate-recipient> (Gmail sent-ID `1a174e38b660ee44`); run manifest delivery_status set to `sent`.
+- Recipient (Richard decision, 2026-10-25): `<recipient>` (same Gmail account as the sender, lands in INBOX). First attempt to `<alternate-recipient>` showed no bounce but was never received — likely LBS gateway filtering; do not use the LBS address as the cron recipient unless it proves deliverable. Full digest scope (deep set + other set, markdown body).
+- Verified 2026-10-25: digest delivered to <recipient> (Gmail sent-ID `<message-id>`, INBOX confirmed); run manifest delivery_status set to `sent`.
 
 ## Known pitfall: macOS WeasyPrint PDF rendering
 
