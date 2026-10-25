@@ -415,7 +415,7 @@ def main() -> None:
                 "--data-root",
                 str(staging_dir),
                 "--model",
-                "VERTEX_PRO",
+                "ARK_ANALYZE",
                 "--preselected",
             ]
             if args.mock:
@@ -442,29 +442,36 @@ def main() -> None:
             if code != 0:
                 raise RuntimeError(f"digest_failed:{code}")
 
-            render_cmd = [
-                args.python,
-                str(SCRIPT_DIR / "render_digest_pdf_nextdraft.py"),
-                "--input",
-                str(staged_digest),
-                "--html-output",
-                str(staged_html),
-                "--pdf-output",
-                str(staged_pdf),
-            ]
-            # uv-built CPython has no rpath to the Homebrew prefix; WeasyPrint
-            # dlopens gobject/pango and fails without this fallback path.
-            render_env = dict(os.environ)
-            brew_bin = shutil.which("brew")
-            if brew_bin:
-                # `brew --prefix` equivalent: the binary lives at <prefix>/bin/brew.
-                render_env.setdefault(
-                    "DYLD_FALLBACK_LIBRARY_PATH",
-                    str(Path(brew_bin).resolve().parent.parent / "lib"),
-                )
-            code = run_cmd(render_cmd, env=render_env)
-            if code != 0:
-                raise RuntimeError(f"render_digest_pdf_failed:{code}")
+            # PDF render is opt-in (2026-10-25 decision: email mode replaces
+            # the PDF artifact; the WeasyPrint/glib stack stays optional).
+            render_enabled = os.environ.get("RSS_BREW_RENDER_PDF", "").strip() == "1"
+            code = 0
+            if render_enabled:
+                render_cmd = [
+                    args.python,
+                    str(SCRIPT_DIR / "render_digest_pdf_nextdraft.py"),
+                    "--input",
+                    str(staged_digest),
+                    "--html-output",
+                    str(staged_html),
+                    "--pdf-output",
+                    str(staged_pdf),
+                ]
+                # uv-built CPython has no rpath to the Homebrew prefix; WeasyPrint
+                # dlopens gobject/pango and fails without this fallback path.
+                render_env = dict(os.environ)
+                brew_bin = shutil.which("brew")
+                if brew_bin:
+                    # `brew --prefix` equivalent: the binary lives at <prefix>/bin/brew.
+                    render_env.setdefault(
+                        "DYLD_FALLBACK_LIBRARY_PATH",
+                        str(Path(brew_bin).resolve().parent.parent / "lib"),
+                    )
+                code = run_cmd(render_cmd, env=render_env)
+                if code != 0:
+                    raise RuntimeError(f"render_digest_pdf_failed:{code}")
+            else:
+                print("[orchestrator] PDF render skipped (RSS_BREW_RENDER_PDF not set)")
 
             deep_payload = read_json(staged_deep, {})
             manifest = update_manifest(manifest_path, {"deep_set_count": int(deep_payload.get("article_count", 0) or 0)})

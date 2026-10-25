@@ -119,12 +119,51 @@ def _vertex_completion(model_id: str, system_prompt: str, user_prompt: str) -> s
     return resp.text
 
 
+def ark_completion(system_prompt: str, user_prompt: str, timeout: int = 120) -> str:
+    """Deep-set text generation via the ARK Agent Plan gateway (OpenAI-compatible).
+
+    Uses the same DEEPSEEK_* env contract as the scoring phases (see SKILL.md
+    "Scoring provider"): DEEPSEEK_BASE_URL / DEEPSEEK_API_KEY / DEEPSEEK_MODEL.
+    This is the decided architecture (2026-10-25): Jev judges, ARK generates —
+    replacing the Vertex SDK path that is currently disabled (403) on this
+    Google Cloud project.
+    """
+    from openai import OpenAI
+
+    base_url = os.environ.get("DEEPSEEK_BASE_URL", "").strip()
+    api_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    model = os.environ.get("DEEPSEEK_MODEL", "").strip()
+    if not (base_url and api_key and model):
+        raise RuntimeError(
+            "ark_completion: DEEPSEEK_BASE_URL / DEEPSEEK_API_KEY / DEEPSEEK_MODEL missing; source skill .env first"
+        )
+    extra: dict = {}
+    if "volces.com" in base_url:
+        extra["extra_body"] = {"thinking": {"type": "disabled"}}
+    client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
+    resp = client.chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt + "\n\nReturn ONLY the JSON."},
+        ],
+        temperature=0,
+        timeout=timeout,
+        **extra,
+    )
+    return resp.choices[0].message.content if resp.choices else ""
+
+
 def openclaw_agent_completion(model_alias: str, system_prompt: str, user_prompt: str, timeout: int = 600) -> str:
     """Call the appropriate LLM backend based on model alias.
 
+    ARK_ANALYZE goes straight to the ARK gateway (Jev-judges/ARK-generates split).
     Vertex models are called directly via SDK (avoids openclaw agent limitations).
     Other models fall through to openclaw agent CLI.
     """
+    if model_alias == "ARK_ANALYZE":
+        return ark_completion(system_prompt, user_prompt)
+
     # Route Vertex models directly to SDK — openclaw /model routing is broken for these
     _VERTEX_MODELS = {
         "VERTEX_PRO": "gemini-2.5-pro",
