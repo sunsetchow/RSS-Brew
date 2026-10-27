@@ -58,12 +58,14 @@ def build_digest(
     lines += ["## Deep Set", ""]
     for i, a in enumerate(deep_items, start=1):
         final_score = a.get("final_score", 0.0)
+        title_d = str(a.get("title", "")).strip()
+        url_d = str(a.get("url", "")).strip()
+        heading_d = f"### {i}. [{title_d}]({url_d})" if title_d and url_d else f"### {i}. {title_d}"
         lines += [
-            f"### {i}. {a.get('title','')}",
+            heading_d,
             f"- Score: {final_score:.2f}",
             f"- Category: {a.get('category','other')}",
             f"- Source: {a.get('source','')}  ",
-            f"- URL: {a.get('url','')}",
             f"- English Summary: {a.get('english_summary','')}",
             f"- 中文摘要: {a.get('chinese_summary','')}",
         ]
@@ -107,12 +109,16 @@ def build_digest(
     lines += ["## Other New Articles", ""]
     for a in others:
         note = truncate_cn_note((a.get("summary") or a.get("text") or ""), 160, 220)
+        title = str(a.get("title", "")).strip()
+        url = str(a.get("url", "")).strip()
+        heading = f"### [{title}]({url})" if title and url else f"### {title}"
         lines += [
-            f"- {a.get('title','')}",
-            f"  - Score: {a.get('final_score', 0.0):.2f}",
-            f"  - Source: {a.get('source','')}",
-            f"  - URL: {a.get('url','')}",
-            f"  - 备注: {note}",
+            heading,
+            "",
+            f"- Score: {a.get('final_score', 0.0):.2f}",
+            f"- Source: {a.get('source','')}",
+            f"- 备注: {note}",
+            "",
         ]
 
     g = run_stats.get("global", {}) if isinstance(run_stats, dict) else {}
