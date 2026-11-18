@@ -4,4 +4,5 @@ pyyaml
 pydantic
 openai
 pytest
-weasyprint==68.1
+markdown
+typesafe_sdk
