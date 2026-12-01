@@ -77,7 +77,7 @@ Read manifest field:
 
 ## Check source health
 
-1. Read the current data root's `sources.yaml` and the latest run's manifest and `run-stats/run-stats-*.json`. Compare the configured source count with `by_source`; a committed run or a nonzero total does not establish that every feed worked. Inspect `feed_status`, `feed_http_status`, `feed_entries`, `feed_error`, and per-source `recent`, `new`, `fallback_used`, and `extract_fail`. Older run records may not have the feed-health fields.
+1. Read the current data root's `sources.yaml` and the latest run's manifest and `run-stats/run-stats-*.json`. Compare the configured source count with `by_source`; a committed run or a nonzero total does not establish that every feed worked. Inspect `feed_status`, `feed_http_status`, `feed_entries`, `latest_published`, `feed_error`, and per-source `recent`, `new`, `fallback_used`, and `extract_fail`. Older run records may not have the feed-health fields.
 2. Check every configured URL with the production `feedparser` parser or run `scripts/core_pipeline.py` with the real sources file and isolated scratch paths for `--dedup`, `--metadata`, `--output`, and `--run-stats-dir`. Use `--hours 0` to avoid normal historical article processing; the core script still writes its outputs, so never point these arguments at the production indexes for a health check. This runs no scoring or delivery. Count the resulting per-source statuses against the configuration. From the skill root:
 
    ```bash

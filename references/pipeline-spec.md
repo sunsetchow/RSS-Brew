@@ -14,7 +14,7 @@ core_pipeline (fetch) → rule_filter_score → phase A score → rank_distribut
 
 ### Step 1: Fetch & de-duplication (`core_pipeline.py`)
 - Lookback window: **24h default**, set by the runner from `RSS_BREW_LOOKBACK_HOURS` (override for catch-up runs after a missed day). Filter is per-entry: `published < now - hours` counts as `old` and is dropped.
-- De-dup: `processed-index.json` by canonical-URL hash, plus in-run normalized-title dedup. Processed articles never reappear regardless of window.
+- De-dup: `processed-index.json` by source-scoped GUID hash (`guid:<sha256>`) first, then canonical-URL hash (`<sha256>`), plus in-run normalized-title dedup. Processed articles never reappear regardless of window or tracking/URL churn.
 - Full text: trafilatura fetch+extract at ingest; falls back to the feed summary (one-line teaser) when extraction fails. Thin text at this stage is the root cause of low teaser scores — not a scorer bug.
 
 ### Step 2: Rule filter + Phase A scoring

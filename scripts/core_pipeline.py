@@ -30,8 +30,21 @@ TRACKING_KEYS = {
     "mc_cid",
     "mc_eid",
     "ref",
+    "ref_src",
+    "ref_url",
     "segmentid",
+    "igshid",
+    "si",
+    "spm",
+    "spm_id_from",
+    "cmpid",
+    "band_rank",
+    "ttclid",
+    "share_id",
+    "aihot_actor",
 }
+
+GUID_KEY_PREFIX = "guid:"
 
 
 class Source(BaseModel):
@@ -61,6 +74,18 @@ def hash_url(url: str) -> str:
 
 def _is_sha256_hex(value: str) -> bool:
     return bool(re.fullmatch(r"[0-9a-f]{64}", value or ""))
+
+
+def _is_guid_key(value: str) -> bool:
+    return (
+        isinstance(value, str)
+        and value.startswith(GUID_KEY_PREFIX)
+        and _is_sha256_hex(value[len(GUID_KEY_PREFIX):])
+    )
+
+
+def hash_guid(source_name: str, entry_guid: str) -> str:
+    return f"{GUID_KEY_PREFIX}{hash_url(f'{source_name}::{entry_guid}')}"
 
 
 def canonicalize_url(url: str) -> str:
@@ -169,6 +194,16 @@ def normalize_dedup_and_metadata(raw_dedup: Any, raw_metadata: Any) -> Tuple[Dic
 
     for key, value in raw_dedup.items():
         key_str = key.strip() if isinstance(key, str) else ""
+        if _is_guid_key(key_str):
+            if isinstance(value, str) and value.startswith(("http://", "https://")):
+                canonical_url = canonicalize_url(value)
+                if canonical_url != value:
+                    migration_stats["canonicalized_existing_urls"] += 1
+                index[key_str] = canonical_url
+            elif isinstance(value, str) and value:
+                index[key_str] = value
+            continue
+
         candidate_url: Optional[str] = None
         meta_candidate: Dict[str, Any] = {}
 
@@ -348,6 +383,7 @@ def main() -> None:
         "invalid": 0,
         "old": 0,
         "dedup": 0,
+        "guid_dedup": 0,
         "title_dedup": 0,
         "skipped_multimedia": 0,
         "extract_fail": 0,
@@ -361,8 +397,10 @@ def main() -> None:
 
     source_stats: Dict[str, Dict[str, Any]] = {
         source.name: {
+            "latest_published": None,
             "recent": 0,
             "dedup": 0,
+            "guid_dedup": 0,
             "skipped": 0,
             "extract_fail": 0,
             "fallback_used": 0,
@@ -398,6 +436,7 @@ def main() -> None:
         if source_stat["feed_status"] != "ok":
             print(f"[source_health] WARNING {source.name}: {source_stat['feed_error']}", flush=True)
 
+        latest_published_dt: Optional[datetime] = None
         for entry in entries:
             stats["total_entries"] += 1
             url = entry.get("link")
@@ -407,6 +446,8 @@ def main() -> None:
                 continue
 
             published_dt = entry_datetime(entry)
+            if published_dt and (latest_published_dt is None or published_dt > latest_published_dt):
+                latest_published_dt = published_dt
             if not published_dt or published_dt < cutoff:
                 stats["old"] += 1
                 continue
@@ -425,7 +466,21 @@ def main() -> None:
                 continue
 
             url_hash = hash_url(canonical_url)
+            # GUID-first dedup (TrendRadar lesson): platforms regenerate link
+            # URLs with dynamic params or changed slugs, while guid/id stays stable.
+            # Scoped per source so bare numeric guids ("12345") from different
+            # feeds cannot collide in the shared index.
+            raw_guid = entry.get("id")
+            entry_guid = raw_guid.strip() if isinstance(raw_guid, str) else ""
+            guid_key = hash_guid(source.name, entry_guid) if entry_guid else None
+            if guid_key and guid_key in updated_index:
+                stats["guid_dedup"] += 1
+                source_stat["guid_dedup"] += 1
+                continue
+
             if url_hash in updated_index:
+                if guid_key:
+                    updated_index[guid_key] = canonical_url
                 stats["dedup"] += 1
                 source_stat["dedup"] += 1
                 continue
@@ -476,12 +531,16 @@ def main() -> None:
             new_articles.append(article)
             seen_titles.add(normalized_title)
             updated_index[url_hash] = canonical_url
+            if guid_key:
+                updated_index[guid_key] = canonical_url
             updated_metadata[url_hash] = {
                 **updated_metadata.get(url_hash, {}),
                 **_metadata_subset(article),
             }
             stats["new"] += 1
             source_stat["new"] += 1
+
+        source_stat["latest_published"] = latest_published_dt.isoformat() if latest_published_dt else None
 
     generated_at = datetime.now(timezone.utc)
     payload = {
