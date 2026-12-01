@@ -10,6 +10,13 @@ from urllib.parse import urlparse
 from shared_utils import latest_run_stats, load_json, truncate_cn_note
 
 
+def _score_line(a: Dict[str, Any]) -> str:
+    line = f"- **Score**: {a.get('final_score', 0.0):.2f}"
+    if a.get("scored_by") == "failed" or a.get("score_error"):
+        line += " ⚠️ rule-only（LLM 打分失败，仅规则分）"
+    return line
+
+
 def _is_http_url(url: str) -> bool:
     u = (url or "").strip()
     if not u:
@@ -63,29 +70,29 @@ def build_digest(
         heading_d = f"### {i}. [{title_d}]({url_d})" if title_d and url_d else f"### {i}. {title_d}"
         lines += [
             heading_d,
-            f"- Score: {final_score:.2f}",
-            f"- Category: {a.get('category','other')}",
-            f"- Source: {a.get('source','')}  ",
-            f"- English Summary: {a.get('english_summary','')}",
-            f"- 中文摘要: {a.get('chinese_summary','')}",
+            _score_line(a),
+            f"- **Category**: {a.get('category','other')}",
+            f"- **Source**: {a.get('source','')}  ",
+            f"- **English Summary**: {a.get('english_summary','')}",
+            f"- **中文摘要**: {a.get('chinese_summary','')}",
         ]
         # --- UPDATED DEEP ANALYSIS CUTOFF ---
         # Changed from old legacy 'score >= 4' to new 'final_score >= 6.0'
         if isinstance(a.get("deep_analysis"), dict):
             d = a["deep_analysis"]
-            lines.append("- Deep Analysis:")
+            lines.append("- **Deep Analysis**:")
             for b in (d.get("paragraph_summaries") or [])[:5]:
                 lines.append(f"  - {b}")
             if d.get("underwater_insights"):
-                lines.append(f"  - Underwater Insights: {d.get('underwater_insights')}")
+                lines.append(f"  - **Underwater Insights**: {d.get('underwater_insights')}")
             quotes = d.get("golden_quotes") or []
             if quotes:
-                lines.append("  - Golden Quotes:")
+                lines.append("  - **Golden Quotes**:")
                 for q in quotes[:2]:
                     lines.append(f"    - \"{q}\"")
             takeaways = d.get("richard_takeaways") or []
             if takeaways:
-                lines.append("  - Takeaways for Richard:")
+                lines.append("  - **Takeaways for Richard**:")
                 for t in takeaways[:3]:
                     lines.append(f"    - {t}")
         # Further Reading from enrichment
@@ -102,7 +109,7 @@ def build_digest(
                 if len(fr_lines) >= 3:
                     break
             if fr_lines:
-                lines.append("- Further Reading:")
+                lines.append("- **Further Reading**:")
                 lines.extend(fr_lines)
         lines.append("")
 
@@ -115,18 +122,20 @@ def build_digest(
         lines += [
             heading,
             "",
-            f"- Score: {a.get('final_score', 0.0):.2f}",
-            f"- Source: {a.get('source','')}",
-            f"- 备注: {note}",
+            _score_line(a),
+            f"- **Source**: {a.get('source','')}",
+            f"- **Note**: {note}",
             "",
         ]
 
     g = run_stats.get("global", {}) if isinstance(run_stats, dict) else {}
+    jev_ok = sum(1 for a in scored if a.get("scored_by") not in (None, "failed"))
     lines += [
         "",
         "## Pipeline Status",
         f"- total_new_articles: {len(scored)}",
         f"- deep_set_count: {len(deep_items)}",
+        f"- jev_scored: {jev_ok}/{len(scored)}",
         f"- total_entries_seen: {g.get('total_entries', 0)}",
         f"- dedup_hits: {g.get('dedup', 0)}",
         f"- extraction_fallback_used: {g.get('fallback_used', 0)}",

@@ -359,7 +359,7 @@ def main() -> None:
         "migration": migration_stats,
     }
 
-    source_stats: Dict[str, Dict[str, int]] = {
+    source_stats: Dict[str, Dict[str, Any]] = {
         source.name: {
             "recent": 0,
             "dedup": 0,
@@ -376,10 +376,29 @@ def main() -> None:
     seen_titles: set[str] = set()
 
     for source in sources:
-        feed = feedparser.parse(source.url)
         source_stat = source_stats[source.name]
+        try:
+            feed = feedparser.parse(source.url)
+        except Exception as exc:
+            source_stat.update(feed_status="error", feed_error=f"{type(exc).__name__}: {exc}")
+            print(f"[source_health] WARNING {source.name}: fetch error ({type(exc).__name__})", flush=True)
+            continue
 
-        for entry in feed.entries:
+        http_status = feed.get("status")
+        entries = feed.entries
+        source_stat.update(feed_http_status=http_status, feed_entries=len(entries))
+        if http_status is not None and http_status >= 400:
+            source_stat.update(feed_status="error", feed_error=f"HTTP {http_status}")
+        elif feed.get("bozo") and not entries:
+            source_stat.update(feed_status="error", feed_error=str(feed.get("bozo_exception", "parse error")))
+        elif not entries:
+            source_stat.update(feed_status="empty", feed_error="feed returned zero entries")
+        else:
+            source_stat["feed_status"] = "ok"
+        if source_stat["feed_status"] != "ok":
+            print(f"[source_health] WARNING {source.name}: {source_stat['feed_error']}", flush=True)
+
+        for entry in entries:
             stats["total_entries"] += 1
             url = entry.get("link")
             title = entry.get("title")

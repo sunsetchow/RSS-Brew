@@ -75,6 +75,23 @@ python3 -m rss_brew.cli inspect latest \
 Read manifest field:
 - `delivery_status`
 
+## Check source health
+
+1. Read the current data root's `sources.yaml` and the latest run's manifest and `run-stats/run-stats-*.json`. Compare the configured source count with `by_source`; a committed run or a nonzero total does not establish that every feed worked. Inspect `feed_status`, `feed_http_status`, `feed_entries`, `feed_error`, and per-source `recent`, `new`, `fallback_used`, and `extract_fail`. Older run records may not have the feed-health fields.
+2. Check every configured URL with the production `feedparser` parser or run `scripts/core_pipeline.py` with the real sources file and isolated scratch paths for `--dedup`, `--metadata`, `--output`, and `--run-stats-dir`. Use `--hours 0` to avoid normal historical article processing; the core script still writes its outputs, so never point these arguments at the production indexes for a health check. This runs no scoring or delivery. Count the resulting per-source statuses against the configuration. From the skill root:
+
+   ```bash
+   RSS_BREW_CHECK_DIR="$(mktemp -d "${TMPDIR%/}/rss-brew-source-health.XXXXXX")"
+   ./venv/bin/python scripts/core_pipeline.py \
+     --sources '~/rss-brew-data/sources.yaml' \
+     --dedup "$RSS_BREW_CHECK_DIR/dedup.json" --metadata "$RSS_BREW_CHECK_DIR/metadata.json" \
+     --output "$RSS_BREW_CHECK_DIR/articles.json" --run-stats-dir "$RSS_BREW_CHECK_DIR/stats" --hours 0
+   ```
+
+3. Treat HTTP errors, transport/parser failures, and a successfully returned feed with zero entries as distinct issues. Do not flag a feed merely because `recent` or `new` is zero: infrequent publishing and the lookback window are normal. Follow redirects and inspect parsed entries before treating a 301 as a failure; feedparser can report the original 301 while successfully returning entries.
+4. Verify the feed title and sample article titles when an endpoint is empty or suspicious. WordPress page `/feed/` URLs can be comment feeds rather than post feeds; a main-site feed may be the correct alternative, but verify its content before changing `sources.yaml`. Distinguish feed connectivity from article full-text extraction: `fallback_used` means feed summary substituted for missing full text, while `extract_fail` counts items with neither usable full text nor summary.
+5. Source health is written into `by_source` and warnings are emitted as `[source_health] WARNING`; the daily wrapper forwards those warnings in its status output on both success and failure. Verify simulated empty, HTTP-error, parse-error, and transport-exception cases and a healthy but old feed; verify wrapper syntax and actual scheduled notification delivery separately. A local test of warning output alone does not prove the notification was delivered.
+
 ## Operational facts in current phase
 - CLI now prefers the skill venv interpreter
 - dry-run through new CLI has been validated
@@ -97,6 +114,27 @@ Meaning:
 ### 3. Legacy script health issue
 Meaning:
 - syntax/path issue in `scripts/run_pipeline_v2.py` or sibling scripts
+
+### 4. LLM scoring silently dead → integer rule-only scores (2026-11-21 incident)
+Symptom: digest scores are all integers (rule-only), `phase_jev_score scored 0/N`,
+every article `403 Cannot authenticate` from `api.typesafe.ai`; `deepset_rescore` also fails.
+Meaning: `TYPESAFE_API_KEY` in the skill's `.env` was revoked/rotated server-side —
+the file itself is unchanged, so nothing local hints at it. Richard rotated his key
+around 2026-11-18 and updated `~/.hermes/.env` but not the rss-brew copy.
+Response: sync the working key (fingerprint-compare the two `.env` files, never print
+values), verify with `phase_jev_score.py --limit 2` (expect float model_scores like 3.7),
+then check the log for `scored 0/` since the break can predate discovery by days.
+Guards in place: digest rows carry `⚠️ rule-only` when `scored_by=failed`, digest
+Pipeline Status shows `jev_scored: N/M`, and `~/.hermes/scripts/rss_brew_daily.sh`
+prints a warning when the whole scoring phase died.
+
+## Diagnose scoring, distribution, and missing analysis
+
+1. Run `inspect latest` and read its manifest, staging path, and committed digest. Check `jev_scored`, per-article `scored_by`/`score_error`, and rescore status before attributing a discrepancy to provider failure.
+2. Compare staging `ranked-articles.json`, `distribution.json`, `deep-set.json`, and `other-set.json` by URL. Inspect initial rank, `rule_score`, `model_score`, `final_score`, source, confidence, and guardrail counts; verify source eligibility and caps in the actual run configuration. Caps and eligibility can leave high-scoring items in other while filling deep set with lower-ranked eligible articles.
+3. For a missing deep analysis, inspect the final deep-set `score`, `model_score`, `rescore`, and `deep_analysis` plus `phase_b_analyze.py`: the gate uses the rounded model score, not the displayed total. If the gate was met but analysis is missing, inspect generation errors separately.
+4. For a suspected stale display, compare initial ranked and final deep-set fields and verify the current scorer and digest writer. Re-scoring may update `model_score` without recomputing `final_score`; report both values and their provenance. Do not infer a failed re-score from a stale displayed value.
+5. Explain the result with the user's actual article names and values; distinguish initial ranking from full-text re-scoring and avoid describing a rounded derivative as an independent scoring system. Keep diagnosis read-only; a paid re-run or delivery requires separate authorization.
 
 ## Immediate response checklist
 If a run fails unexpectedly:

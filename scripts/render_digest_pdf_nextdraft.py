@@ -31,7 +31,7 @@ def parse_digest(md_path: Path) -> Dict[str, Any]:
         ('- 中文摘要:', 'zh_summary'),
         ('- Deep Analysis:', 'deep_analysis'),
         ('- Further Reading:', 'further_reading'),
-        ('- 备注:', 'note'),
+        ('- Note:', 'note'),
     ]
 
     for raw in lines:

@@ -4,6 +4,8 @@
 Delivery decision (2026-10-25): email mode replaces the PDF artifact.
 Recipient and scope are env-driven so the pipeline stays unattended:
 - RSS_BREW_EMAIL_TO (required to send; comma-separated addresses)
+- RSS_BREW_EMAIL_BCC (optional; comma-separated, sent as BCC so those
+  recipients stay hidden from each other and from To: recipients)
 - RSS_BREW_EMAIL_FROM_ACCOUNT (optional; gog --account, defaults to gog's default)
 
 Body is the digest markdown as plain text. gog is non-interactive (stored
@@ -12,6 +14,7 @@ OAuth), unlike agently-cli whose two-phase confirmation cannot run unattended.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -78,6 +81,9 @@ def main() -> None:
         "--subject", subject,
         "--body-html", html,
     ]
+    bcc = os.environ.get("RSS_BREW_EMAIL_BCC", "").strip()
+    if bcc:
+        cmd += ["--bcc", bcc]
     if args.account:
         cmd += ["--account", args.account]
 
