@@ -14,6 +14,8 @@ cd ~/rss-brew
 export PYTHONPATH=app/src
 ```
 
+When spawning `./venv/bin/python` as a subprocess from another Python runtime or harness (such as `execute_code`), strip inherited `PYTHONPATH` and `PYTHONHOME` from the child environment — a parent interpreter's site-packages for a different Python minor version shadows C-extensions like `pydantic_core` and triggers false `ImportError`s even when the skill venv is healthy. Verify `./venv/bin/python -c "import pydantic"` in a clean shell before diagnosing or rebuilding the venv.
+
 Optional conservative runtime settings:
 ```bash
 export RSS_BREW_PHASE_A_LIMIT=5
@@ -75,6 +77,11 @@ python3 -m rss_brew.cli inspect latest \
 Read manifest field:
 - `delivery_status`
 
+### 5. Inspect event clustering and digest inclusion
+- The run manifest (`run-records/<day>/<run_id>.json`) does not store clustering metrics; read `<published_path>/event-clusters.json` (`status`, `input_count`, `output_count`, `clusters_merged`, `articles_folded`, `clusters[].representative`, `clusters[].related_coverage`) and the digest footer `## Pipeline Status`.
+- `ranked-articles.json`, `deep-set.json`, and `other-set.json` are JSON objects wrapping lists under the `"articles"` key (not bare arrays).
+- When fewer `延伸阅读` lines appear in the digest than `clusters_merged`, cross-check each cluster representative's rank and source in `ranked-articles.json` and `distribution.json` before assuming a rendering bug — with `heat_bonus_step=0.0`, a multi-article cluster whose representative's source already hits `source_cap` in both Deep Set and Other Set is filtered out during distribution even though clustering succeeded.
+
 ## Check source health
 
 1. Read the current data root's `sources.yaml` and the latest run's manifest and `run-stats/run-stats-*.json`. Compare the configured source count with `by_source`; a committed run or a nonzero total does not establish that every feed worked. Inspect `feed_status`, `feed_http_status`, `feed_entries`, `latest_published`, `feed_error`, and per-source `recent`, `new`, `fallback_used`, and `extract_fail`. Older run records may not have the feed-health fields.
@@ -88,8 +95,11 @@ Read manifest field:
      --output "$RSS_BREW_CHECK_DIR/articles.json" --run-stats-dir "$RSS_BREW_CHECK_DIR/stats" --hours 0
    ```
 
-3. Treat HTTP errors, transport/parser failures, and a successfully returned feed with zero entries as distinct issues. Do not flag a feed merely because `recent` or `new` is zero: infrequent publishing and the lookback window are normal. Follow redirects and inspect parsed entries before treating a 301 as a failure; feedparser can report the original 301 while successfully returning entries.
+3. Treat HTTP errors, transport/parser failures, and a successfully returned feed with zero entries as distinct issues. Do not flag a feed merely because `recent` or `new` is zero: infrequent publishing and the lookback window are normal. Follow redirects and inspect parsed entries before treating a 301 as a failure; feedparser can report the original 301 while successfully returning entries. Always probe candidate or suspect feed URLs with `./venv/bin/python` and `feedparser.parse()`, not raw `urllib`/`curl` — feeds with strict content negotiation can return HTTP 406 to plain HTTP clients while succeeding (HTTP 200) in production `feedparser`.
+   - When swapping an existing feed URL in `sources.yaml` (such as switching to an alternate locale mirror), keep `name` unchanged and check whether `entry.id` GUIDs match the previous feed: `core_pipeline.py` keys source-scoped dedup as `guid:<sha256(f"{source.name}::{entry_guid}")>`, so keeping `name` prevents duplicate re-ingestion. Validate the swap in a scratch directory using a copy of production `processed-index.json` and a single-source scratch `sources.yaml` with `core_pipeline.py --hours 24` to confirm HTTP 200, `guid_dedup` hits on already-seen items, and `extract_fail: 0` on newly published items without modifying production indexes.
 4. Verify the feed title and sample article titles when an endpoint is empty or suspicious. WordPress page `/feed/` URLs can be comment feeds rather than post feeds; a main-site feed may be the correct alternative, but verify its content before changing `sources.yaml`. Distinguish feed connectivity from article full-text extraction: `fallback_used` means feed summary substituted for missing full text, while `extract_fail` counts items with neither usable full text nor summary.
+5. Before onboarding a new feed in `sources.yaml`, probe it live with `./venv/bin/python` + `feedparser` and `trafilatura`: verify HTTP status, 24h entry volume, `entry.id` uniqueness across distinct links (so source-scoped GUID dedup cannot collapse separate posts), and extracted text length vs summary length. Mark high-volume aggregator or short-summary feeds `deepset_eligible: false` so they populate Other New Articles without crowding long-form essays out of the Deep Set.
+6. When modifying `core_pipeline.py` dedup keys or `processed-index.json`, remember that `normalize_dedup_and_metadata()` re-hashes bare 64-hex keys from their URL values on every load — any non-URL key class (like `guid:<sha256>`) must use a distinct prefix explicitly preserved there, otherwise dedup works only within one run and vanishes on the next. Verify changes with a two-run persistence test (`./venv/bin/python -m pytest app/tests/test_core_pipeline_dedup_health.py`; synthetic test summaries must be >= 80 chars to pass `extract_feed_summary`) plus a read-only round-trip check against the production `processed-index.json`.
 5. Source health is written into `by_source` and warnings are emitted as `[source_health] WARNING`; the daily wrapper forwards those warnings in its status output on both success and failure. Verify simulated empty, HTTP-error, parse-error, and transport-exception cases and a healthy but old feed; verify wrapper syntax and actual scheduled notification delivery separately. A local test of warning output alone does not prove the notification was delivered.
 
 ## Operational facts in current phase
@@ -135,6 +145,13 @@ prints a warning when the whole scoring phase died.
 3. For a missing deep analysis, inspect the final deep-set `score`, `model_score`, `rescore`, and `deep_analysis` plus `phase_b_analyze.py`: the gate uses the rounded model score, not the displayed total. If the gate was met but analysis is missing, inspect generation errors separately.
 4. For a suspected stale display, compare initial ranked and final deep-set fields and verify the current scorer and digest writer. Re-scoring may update `model_score` without recomputing `final_score`; report both values and their provenance. Do not infer a failed re-score from a stale displayed value.
 5. Explain the result with the user's actual article names and values; distinguish initial ranking from full-text re-scoring and avoid describing a rounded derivative as an independent scoring system. Keep diagnosis read-only; a paid re-run or delivery requires separate authorization.
+
+## Adding optional pipeline stages (hardening checklist)
+
+- **Optional artifact promotion**: In `scripts/run_pipeline_v2.py`, promote optional stage outputs (such as `clustered-articles.json` / `event-clusters.json`) with `sync_optional_file` rather than `copy_if_exists` so toggling a stage off removes stale top-level files from `data_root`. Validate optional staged JSON before accepting or publishing, and guard optional report reads in `digest_writer.py` with `try/except` so an unreadable optional file cannot abort digest generation.
+- **UTC-safe sorting**: Never sort articles directly on `shared_utils.parse_dt()` — it returns naive `datetime.min` for missing/invalid dates, which raises `TypeError` against UTC-aware timestamps whenever a tie breaks on publish time (for example after adding a score bonus). Sort with `shared_utils.parse_dt_utc_ts()`.
+- **Single retry layer and hard deadlines**: `shared_utils.ark_completion()` uses the OpenAI SDK (which retries by default); pass `max_retries=0` when wrapping it in an outer retry loop so retries do not multiply into multi-minute hangs, enforce one shared wall-clock deadline across batches with atomic fail-open passthrough, and pass a subprocess `timeout` in `run_pipeline_v2.py`.
+- **Untrusted RSS text and downstream renderers**: Escape `<`/`>` as `\u003c`/`\u003e` inside JSON prompt blocks so RSS content cannot break out of XML delimiters. For any new `digest_writer.py` metadata line, sanitize labels (collapse newlines, HTML-escape `<`/`>`/`&`, escape Markdown specials), percent-encode `(` `)` in URLs, catch `ValueError` in `urlparse`, and register the new field label in `render_digest_pdf_nextdraft.py`'s `parse_digest()` matcher so Other-set metadata bullets are not split into separate articles.
 
 ## Immediate response checklist
 If a run fails unexpectedly:

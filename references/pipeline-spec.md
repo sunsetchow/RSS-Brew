@@ -25,7 +25,7 @@ core_pipeline (fetch) → rule_filter_score → phase A score
 
 ### Step 2.5: Same-day event clustering (`phase_event_cluster.py`, `RSS_BREW_EVENT_CLUSTER=1`, opt-in)
 - Single-batch ARK LLM call (`ark_completion`, `temperature=0`, `max_retries=0`, thinking disabled, 90s wall-clock budget) over compact integer IDs (`1..N`) to collapse exact `SAME_OCCURRENCE` duplicates across English and Chinese feeds before distribution. Catch-up runs `> 120` articles chunk by UTC publish time (skipping trailing singletons; cross-boundary pairs are a documented V1 recall boundary).
-- Representative selection prefers `deepset_eligible=True` within a `< 2.0` score gap (6-decimal comparison) so short-summary aggregators do not crowd out eligible full-text articles; folded siblings attach as `related_coverage` (rendered as `Also covered by` in the digest).
+- Representative selection prefers `deepset_eligible=True` within a `< 2.0` score gap (6-decimal comparison) so short-summary aggregators do not crowd out eligible full-text articles; folded siblings attach as `related_coverage` (rendered as `延伸阅读` title links `[title — source](url)`, up to 4 plus `(+N more)`, in the digest and optional PDF).
 - Fail-open & atomic: any LLM/timeout/parse/subprocess failure (or invalid output) cleans partial artifacts and passes `model-scored-articles.json` through unmodified so daily delivery never blocks.
 - Multi-source heat bonus is off by default (`RSS_BREW_EVENT_HEAT_BONUS=0`); when enabled, `heat_bonus = min(cap, (independent_sources - 1) * step)` adds into `final_score` in `phase_rank_distribute.py`.
 
