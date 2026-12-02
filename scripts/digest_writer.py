@@ -44,9 +44,10 @@ def _sanitize_md_text(text: str) -> str:
     flat = re.sub(r"\s+", " ", flat).strip()
     # Escape raw HTML angle brackets/ampersands first so email Markdown renderer stays inert.
     flat = html.escape(flat, quote=False)
-    # Escape Markdown inline specials.
-    for ch in ("\\", "[", "]", "*", "_", "`"):
-        flat = flat.replace(ch, f"\\{ch}")
+    # Replace Markdown-structural characters with fullwidth lookalikes so labels can
+    # never break out of [label](url) links or trigger emphasis in either renderer.
+    for ch, rep in (("\\", "＼"), ("[", "［"), ("]", "］"), ("*", "＊"), ("_", "＿"), ("`", "｀")):
+        flat = flat.replace(ch, rep)
     return flat
 
 
@@ -76,12 +77,13 @@ def _also_covered_line(a: Dict[str, Any], max_links: int = 4) -> str | None:
         if len(entries) >= max_links:
             continue
 
+        flat_title = re.sub(r"\s+", " ", title).strip()
+        short_title = flat_title if len(flat_title) <= 48 else flat_title[:47].rstrip() + "…"
         if src and src.lower() == rep_source:
-            flat_title = re.sub(r"\s+", " ", title).strip()
-            short_title = flat_title if len(flat_title) <= 42 else flat_title[:41].rstrip() + "…"
-            label = f"同源另报: {short_title}" if short_title else src
+            label = short_title or src
         else:
-            label = src or (title[:42] if title else "link")
+            flat_src = src[:28]
+            label = f"{short_title} — {flat_src}" if short_title and flat_src else (short_title or flat_src)
 
         safe_label = _sanitize_md_text(label)
         safe_url = _sanitize_link_url(url)
@@ -93,7 +95,7 @@ def _also_covered_line(a: Dict[str, Any], max_links: int = 4) -> str | None:
     if not entries:
         return None
     suffix = f" (+{valid_total - len(entries)} more)" if valid_total > len(entries) else ""
-    return f"- **Also covered by**: {', '.join(entries)}{suffix}"
+    return f"- **延伸阅读**: {', '.join(entries)}{suffix}"
 
 
 def _cluster_status_line(cluster_report: Dict[str, Any] | None) -> str | None:

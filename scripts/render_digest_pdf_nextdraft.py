@@ -26,6 +26,7 @@ def parse_digest(md_path: Path) -> Dict[str, Any]:
         ('- Score:', 'score'),
         ('- Category:', 'category'),
         ('- Source:', 'source'),
+        ('- 延伸阅读:', 'also_covered'),
         ('- Also covered by:', 'also_covered'),
         ('- URL:', 'url'),
         ('- English Summary:', 'en_summary'),
@@ -224,7 +225,7 @@ def render_html(data: Dict[str, Any]) -> str:
     for i, a in enumerate(articles, 1):
         meta = ' · '.join(x for x in [a['score'], a['category'], a['source']] if x)
         quote_html = ''.join(f'<blockquote>{linkify(q)}</blockquote>' for q in a['golden_quotes'])
-        also_html = f'<div class="meta slim">Also covered by: {render_inline_md_links(a.get("also_covered", ""))}</div>' if a.get('also_covered') else ''
+        also_html = f'<div class="meta slim">延伸阅读: {render_inline_md_links(a.get("also_covered", ""))}</div>' if a.get('also_covered') else ''
         article_blocks.append(f'''
         <article class="entry">
           <div class="eyebrow">Deep Set #{i}</div>
@@ -245,7 +246,7 @@ def render_html(data: Dict[str, Any]) -> str:
     for a in others:
         meta = ' · '.join(x for x in [a['score'], a['source']] if x)
         summary = a['note'] or a['en_summary'] or a['zh_summary']
-        also_html = f'<div class="meta slim">Also covered by: {render_inline_md_links(a.get("also_covered", ""))}</div>' if a.get('also_covered') else ''
+        also_html = f'<div class="meta slim">延伸阅读: {render_inline_md_links(a.get("also_covered", ""))}</div>' if a.get('also_covered') else ''
         other_blocks.append(f'''
         <div class="skim-item">
           <h4>{esc(a['title'])}</h4>

@@ -280,6 +280,9 @@ def test_digest_writer_sanitization_empty_status_and_pdf_roundtrip(tmp_path: Pat
     assert "&lt;script&gt;" in md
     assert "https://[bad" not in md
     assert "(+1 more)" in md
+    assert "- **延伸阅读**: [GC invests $500M — Bloomberg Tech](https://bloomberg.com/a%281%29)" in md
+    assert "Bad［Source］" in md
+    assert "＊bold＊" in md
     assert "- total_new_articles: 8" in md
     assert "- surviving_events: 2" in md
     assert "- event_clusters: 2 merged (6 folded, 8 -> 2, status=ok)" in md
@@ -287,7 +290,7 @@ def test_digest_writer_sanitization_empty_status_and_pdf_roundtrip(tmp_path: Pat
     # Email HTML must not contain raw <script> tag and must render coverage links.
     email_html = ed.render_html(md, "2026-12-01")
     assert "<script>" not in email_html
-    assert "<strong>Also covered by</strong>" in email_html
+    assert "<strong>延伸阅读</strong>" in email_html
     assert 'href="https://aihot.news/items/x"' in email_html
 
     # PDF parser round-trip: Other coverage bullet must NOT split into extra articles!
@@ -299,8 +302,11 @@ def test_digest_writer_sanitization_empty_status_and_pdf_roundtrip(tmp_path: Pat
     assert "Bloomberg Tech" in parsed["articles"][0]["also_covered"]
     assert "AIHOT Curated" in parsed["others"][0]["also_covered"]
     pdf_html = pdf_r.render_html(parsed)
-    assert "Also covered by:" in pdf_html
+    assert "延伸阅读:" in pdf_html
     assert 'href="https://aihot.news/items/x"' in pdf_html
+    assert "Bad［Source］" in pdf_html
+    # The malformed-IPv6 label must remain plain text, not swallow the following link.
+    assert '<a href="https://sifted.eu/3">Sifted note — Sifted</a>' in pdf_html
 
     # Empty run still displays cluster status when report provided.
     empty_md = dw.build_digest(
