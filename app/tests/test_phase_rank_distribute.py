@@ -224,3 +224,141 @@ def test_topic_cap_deferred_by_default_and_opt_in(tmp_path, monkeypatch):
     mod.main()
     deep_titles_enforced = [a["title"] for a in json.loads(deep.read_text(encoding="utf-8"))["articles"]]
     assert deep_titles_enforced == ["A", "C"]
+
+
+def test_other_set_per_source_cap_zero_is_unlimited(tmp_path, monkeypatch):
+    mod = _load_module()
+
+    inp = tmp_path / "model-scored-articles.json"
+    ranked = tmp_path / "ranked-articles.json"
+    deep = tmp_path / "deep-set.json"
+    other = tmp_path / "other-set.json"
+    distribution = tmp_path / "distribution.json"
+
+    # 8 articles from a single source: deep set stops at the deep source cap (3),
+    # the Other set with --other-source-cap 0 fills all 4 slots from the same source.
+    payload = {
+        "generated_at": "2026-03-12T00:00:00Z",
+        "model": "CHEAP",
+        "article_count": 8,
+        "articles": [
+            {
+                "title": f"A{i}",
+                "url": f"u{i}",
+                "source": "s1",
+                "published": f"2026-03-12T{10 + i}:00:00Z",
+                "rule_score": 2,
+                "model_score": round(1.0 - i * 0.1, 2),
+                "confidence": 0.9,
+                "score": 5,
+            }
+            for i in range(8)
+        ],
+    }
+    inp.write_text(json.dumps(payload), encoding="utf-8")
+
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "phase_rank_distribute.py",
+            "--input",
+            str(inp),
+            "--ranked-output",
+            str(ranked),
+            "--distribution-output",
+            str(distribution),
+            "--deep-output",
+            str(deep),
+            "--other-output",
+            str(other),
+            "--deep-target",
+            "3",
+            "--other-target",
+            "4",
+            "--min-other",
+            "0",
+            "--source-cap",
+            "3",
+            "--other-source-cap",
+            "0",
+        ],
+    )
+    mod.main()
+
+    deep_titles = [a["title"] for a in json.loads(deep.read_text(encoding="utf-8"))["articles"]]
+    other_payload = json.loads(other.read_text(encoding="utf-8"))
+    dist_payload = json.loads(distribution.read_text(encoding="utf-8"))
+
+    # Deep set still respects the per-source cap.
+    assert deep_titles == ["A0", "A1", "A2"]
+    # Other set ignores the per-source cap entirely (0 = unlimited).
+    assert other_payload["article_count"] == 4
+    assert {a["source"] for a in other_payload["articles"]} == {"s1"}
+    assert [a["title"] for a in other_payload["articles"]] == ["A3", "A4", "A5", "A6"]
+    assert dist_payload["other_source_cap"] == 0
+
+
+def test_other_set_defaults_to_source_cap_without_flag(tmp_path, monkeypatch):
+    mod = _load_module()
+
+    inp = tmp_path / "model-scored-articles.json"
+    ranked = tmp_path / "ranked-articles.json"
+    deep = tmp_path / "deep-set.json"
+    other = tmp_path / "other-set.json"
+    distribution = tmp_path / "distribution.json"
+
+    payload = {
+        "generated_at": "2026-03-12T00:00:00Z",
+        "model": "CHEAP",
+        "article_count": 8,
+        "articles": [
+            {
+                "title": f"A{i}",
+                "url": f"u{i}",
+                "source": "s1",
+                "published": f"2026-03-12T{10 + i}:00:00Z",
+                "rule_score": 2,
+                "model_score": round(1.0 - i * 0.1, 2),
+                "confidence": 0.9,
+                "score": 5,
+            }
+            for i in range(8)
+        ],
+    }
+    inp.write_text(json.dumps(payload), encoding="utf-8")
+
+    # No --other-source-cap flag: legacy behavior, Other set falls back to --source-cap.
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "phase_rank_distribute.py",
+            "--input",
+            str(inp),
+            "--ranked-output",
+            str(ranked),
+            "--distribution-output",
+            str(distribution),
+            "--deep-output",
+            str(deep),
+            "--other-output",
+            str(other),
+            "--deep-target",
+            "3",
+            "--other-target",
+            "4",
+            "--min-other",
+            "0",
+            "--source-cap",
+            "3",
+        ],
+    )
+    mod.main()
+
+    other_payload = json.loads(other.read_text(encoding="utf-8"))
+    dist_payload = json.loads(distribution.read_text(encoding="utf-8"))
+
+    # Legacy semantics: the Other set's per-source cap is independent of the deep
+    # set's usage, so it still fills up to --source-cap (3) from the same source.
+    assert other_payload["article_count"] == 3
+    assert [a["title"] for a in other_payload["articles"]] == ["A3", "A4", "A5"]
+    assert dist_payload["other_source_cap"] == 3

@@ -190,11 +190,26 @@ def _select_deep(
     return selected, blocked
 
 
+def _resolve_other_source_cap(source_cap: int, other_source_cap: Optional[int]) -> Optional[int]:
+    """Other-set per-source cap resolution.
+
+    Flag absent (None): fall back to --source-cap (backward-compatible default).
+    0 or negative: disable the cap entirely so one source may fill the Other set
+    (large multi-source event clusters are no longer squeezed out by a dominant feed).
+    """
+    if other_source_cap is None:
+        return max(1, int(source_cap))
+    value = int(other_source_cap)
+    if value <= 0:
+        return None
+    return max(1, value)
+
+
 def _select_other(
     ranked: List[Dict[str, Any]],
     deep: List[Dict[str, Any]],
     target: int,
-    source_cap: int,
+    source_cap: Optional[int],
 ) -> List[Dict[str, Any]]:
     deep_urls = {str(x.get("url") or "") for x in deep}
     source_used: Dict[str, int] = {}
@@ -207,7 +222,7 @@ def _select_other(
             continue
 
         source = str(item.get("source") or "").strip().lower() or "unknown"
-        if source_used.get(source, 0) >= max(1, source_cap):
+        if source_cap is not None and source_used.get(source, 0) >= source_cap:
             continue
         out.append(item)
         source_used[source] = source_used.get(source, 0) + 1
@@ -237,6 +252,15 @@ def main() -> None:
     ap.add_argument("--other-target", type=int, default=12)
     ap.add_argument("--min-other", type=int, default=5)
     ap.add_argument("--source-cap", type=int, default=3)
+    ap.add_argument(
+        "--other-source-cap",
+        type=int,
+        default=None,
+        help=(
+            "Per-source cap for the Other set only. Default: fall back to --source-cap. "
+            "0 or negative disables the cap (a single source may fill the Other set)."
+        ),
+    )
     ap.add_argument("--deep-topic-cap", type=int, default=2)
     ap.add_argument(
         "--enforce-deep-topic-cap",
@@ -273,7 +297,8 @@ def main() -> None:
         low_conf_threshold=float(args.low_confidence_threshold),
         deepset_ineligible=deepset_ineligible,
     )
-    other = _select_other(ranked, deep, target=max(0, int(args.other_target)), source_cap=max(1, int(args.source_cap)))
+    other_source_cap = _resolve_other_source_cap(max(1, int(args.source_cap)), args.other_source_cap)
+    other = _select_other(ranked, deep, target=max(0, int(args.other_target)), source_cap=other_source_cap)
 
     ranked_payload = _payload_from(ranked, model=model, generated_at=generated_at)
     deep_payload = _payload_from(deep, model=model, generated_at=generated_at)
@@ -289,6 +314,7 @@ def main() -> None:
         "other_target": int(args.other_target),
         "min_other": int(args.min_other),
         "source_cap": int(args.source_cap),
+        "other_source_cap": int(other_source_cap) if other_source_cap is not None else 0,
         "deep_topic_cap": int(args.deep_topic_cap),
         "deep_topic_cap_enforced": bool(args.enforce_deep_topic_cap),
         "top3_low_confidence_block": not bool(args.disable_top3_low_confidence_block),

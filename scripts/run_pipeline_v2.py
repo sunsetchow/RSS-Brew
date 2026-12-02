@@ -447,6 +447,16 @@ def main() -> None:
                     )
                     cluster_report_path = staged_clusters
 
+            # Other-set per-source cap (2026-12-02, Richard): the Deep set keeps its
+            # --source-cap; the Other set runs unlimited per source by default (0) so
+            # large multi-source event clusters are not squeezed out by one dominant feed.
+            try:
+                other_source_cap = int(
+                    os.environ.get("RSS_BREW_OTHER_SOURCE_CAP", "0").strip() or "0"
+                )
+            except ValueError:
+                other_source_cap = 0
+
             rank_cmd = [
                 args.python,
                 str(SCRIPT_DIR / "phase_rank_distribute.py"),
@@ -464,6 +474,8 @@ def main() -> None:
                 str(staged_scored),
                 "--sources",
                 str(sources),
+                "--other-source-cap",
+                str(other_source_cap),
             ]
             code = run_cmd(rank_cmd)
             if code != 0:
