@@ -39,9 +39,16 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def run_cmd(cmd: list[str], env: dict[str, str] | None = None) -> int:
+def run_cmd(cmd: list[str], env: dict[str, str] | None = None, timeout: int | None = None) -> int:
     print("[orchestrator] $", " ".join(cmd))
-    res = subprocess.run(cmd, env=env)
+    try:
+        res = subprocess.run(cmd, env=env, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        print(f"[orchestrator] ERROR: command timed out after {timeout}s", file=sys.stderr)
+        return 124
+    except OSError as exc:
+        print(f"[orchestrator] ERROR: failed to launch command: {exc}", file=sys.stderr)
+        return 127
     if res.returncode != 0:
         print(f"[orchestrator] ERROR: command failed with code {res.returncode}", file=sys.stderr)
     return res.returncode
@@ -51,6 +58,37 @@ def copy_if_exists(src: Path, dst: Path) -> None:
     if src.exists():
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
+
+
+def sync_optional_file(src: Path, dst: Path) -> None:
+    """Copy optional artifact if present in winner; otherwise remove stale top-level copy."""
+    if src.exists():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+    else:
+        dst.unlink(missing_ok=True)
+
+
+def _validate_cluster_outputs(
+    clustered_path: Path,
+    clusters_path: Path,
+    input_count: int,
+) -> bool:
+    """Verify staged clustering outputs are well-formed JSON before accepting or publishing."""
+    if not clustered_path.exists() or not clusters_path.exists():
+        return False
+    try:
+        clustered = read_json(clustered_path, None)
+        report = read_json(clusters_path, None)
+    except Exception:
+        return False
+    if not isinstance(clustered, dict) or not isinstance(clustered.get("articles"), list):
+        return False
+    if len(clustered["articles"]) > input_count:
+        return False
+    if not isinstance(report, dict) or not isinstance(report.get("status"), str):
+        return False
+    return True
 
 
 def copytree_replace(src: Path, dst: Path) -> None:
@@ -95,6 +133,8 @@ def publish_staging_to_versioned(staging_dir: Path, publish_dir: Path, *digest_a
         "new-articles.json",
         "rule-filtered-articles.json",
         "model-scored-articles.json",
+        "clustered-articles.json",
+        "event-clusters.json",
         "ranked-articles.json",
         "distribution.json",
         "scored-articles.json",
@@ -156,6 +196,8 @@ def promote_winner_outputs(
     copy_if_exists(pub / "distribution.json", data_root / "distribution.json")
     copy_if_exists(pub / "rule-filtered-articles.json", data_root / "rule-filtered-articles.json")
     copy_if_exists(pub / "model-scored-articles.json", data_root / "model-scored-articles.json")
+    sync_optional_file(pub / "clustered-articles.json", data_root / "clustered-articles.json")
+    sync_optional_file(pub / "event-clusters.json", data_root / "event-clusters.json")
     copy_if_exists(pub / "processed-index.json", dedup)
     copy_if_exists(pub / "metadata.json", metadata)
 
@@ -190,6 +232,7 @@ def main() -> None:
     # compatibility no-op: v2 is now the only path
     ap.add_argument("--scoring-v2", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--enable-enrichment", action="store_true")
+    ap.add_argument("--enable-event-cluster", action="store_true")
     args = ap.parse_args()
 
     data_root = Path(args.data_root)
@@ -217,6 +260,8 @@ def main() -> None:
     staged_new = staging_dir / "new-articles.json"
     staged_rule_filtered = staging_dir / "rule-filtered-articles.json"
     staged_model_scored = staging_dir / "model-scored-articles.json"
+    staged_clustered = staging_dir / "clustered-articles.json"
+    staged_clusters = staging_dir / "event-clusters.json"
     staged_ranked = staging_dir / "ranked-articles.json"
     staged_distribution = staging_dir / "distribution.json"
     staged_scored = staging_dir / "scored-articles.json"
@@ -354,11 +399,59 @@ def main() -> None:
             if code != 0:
                 raise RuntimeError(f"phase_a_failed:{code}")
 
+            # Optional same-day event clustering (opt-in via RSS_BREW_EVENT_CLUSTER=1
+            # or --enable-event-cluster). Fail-open: any timeout, non-zero exit, or
+            # invalid artifact cleans partial outputs and falls back to unclustered articles.
+            rank_input = staged_model_scored
+            cluster_report_path: Path | None = None
+            if args.enable_event_cluster or os.environ.get("RSS_BREW_EVENT_CLUSTER", "").strip() == "1":
+                model_scored_payload = read_json(staged_model_scored, {}) or {}
+                expected_in_count = len(model_scored_payload.get("articles", []) or [])
+                cluster_cmd = [
+                    args.python,
+                    str(SCRIPT_DIR / "phase_event_cluster.py"),
+                    "--input",
+                    str(staged_model_scored),
+                    "--output",
+                    str(staged_clustered),
+                    "--clusters-output",
+                    str(staged_clusters),
+                    "--sources",
+                    str(sources),
+                ]
+                if args.mock:
+                    cluster_cmd.append("--mock")
+                code = run_cmd(cluster_cmd, timeout=120)
+                if code == 0 and _validate_cluster_outputs(staged_clustered, staged_clusters, expected_in_count):
+                    rank_input = staged_clustered
+                    cluster_report_path = staged_clusters
+                else:
+                    print(
+                        f"[orchestrator] WARNING phase_event_cluster failed/invalid (code={code}); "
+                        "cleaning partial outputs and falling back to unclustered articles"
+                    )
+                    staged_clustered.unlink(missing_ok=True)
+                    write_json(
+                        staged_clusters,
+                        {
+                            "generated_at": now_iso(),
+                            "status": "fallback_error",
+                            "input_count": expected_in_count,
+                            "output_count": expected_in_count,
+                            "clusters_merged": 0,
+                            "articles_folded": 0,
+                            "error": f"orchestrator_fallback:exit_{code}",
+                            "clusters": [],
+                            "rejected_clusters": [],
+                        },
+                    )
+                    cluster_report_path = staged_clusters
+
             rank_cmd = [
                 args.python,
                 str(SCRIPT_DIR / "phase_rank_distribute.py"),
                 "--input",
-                str(staged_model_scored),
+                str(rank_input),
                 "--ranked-output",
                 str(staged_ranked),
                 "--distribution-output",
@@ -442,6 +535,8 @@ def main() -> None:
                 "--output",
                 str(staged_digest),
             ]
+            if cluster_report_path is not None:
+                digest_cmd += ["--cluster-report", str(cluster_report_path)]
             code = run_cmd(digest_cmd)
             if code != 0:
                 raise RuntimeError(f"digest_failed:{code}")

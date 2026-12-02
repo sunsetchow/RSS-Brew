@@ -37,6 +37,18 @@ def parse_dt(value: str) -> datetime:
         return datetime.min
 
 
+def parse_dt_utc_ts(value: str) -> float:
+    """Return a UTC POSIX timestamp for deterministic sorting; missing/invalid sorts last."""
+    from datetime import timezone as _tz
+
+    dt = parse_dt(value)
+    if dt == datetime.min:
+        return float("-inf")
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=_tz.utc)
+    return dt.timestamp()
+
+
 def clean_text(text: str) -> str:
     text = re.sub(r"\s+", " ", (text or "")).strip()
     return text
@@ -119,7 +131,12 @@ def _vertex_completion(model_id: str, system_prompt: str, user_prompt: str) -> s
     return resp.text
 
 
-def ark_completion(system_prompt: str, user_prompt: str, timeout: int = 120) -> str:
+def ark_completion(
+    system_prompt: str,
+    user_prompt: str,
+    timeout: int = 120,
+    max_retries: int | None = None,
+) -> str:
     """Deep-set text generation via the ARK Agent Plan gateway (OpenAI-compatible).
 
     Uses the same DEEPSEEK_* env contract as the scoring phases (see SKILL.md
@@ -140,7 +157,10 @@ def ark_completion(system_prompt: str, user_prompt: str, timeout: int = 120) -> 
     extra: dict = {}
     if "volces.com" in base_url:
         extra["extra_body"] = {"thinking": {"type": "disabled"}}
-    client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
+    client_kwargs: dict = {"api_key": api_key, "base_url": base_url, "timeout": timeout}
+    if max_retries is not None:
+        client_kwargs["max_retries"] = max(0, int(max_retries))
+    client = OpenAI(**client_kwargs)
     resp = client.chat.completions.create(
         model=model,
         messages=[

@@ -26,13 +26,42 @@ def parse_digest(md_path: Path) -> Dict[str, Any]:
         ('- Score:', 'score'),
         ('- Category:', 'category'),
         ('- Source:', 'source'),
+        ('- Also covered by:', 'also_covered'),
         ('- URL:', 'url'),
         ('- English Summary:', 'en_summary'),
         ('- 中文摘要:', 'zh_summary'),
         ('- Deep Analysis:', 'deep_analysis'),
         ('- Further Reading:', 'further_reading'),
         ('- Note:', 'note'),
+        ('- 备注:', 'note'),
     ]
+
+    def _normalize_field_line(raw_line: str) -> str:
+        s = raw_line.lstrip()
+        # Normalize bold markdown field labels: "- **Score**: val" -> "- Score: val"
+        return re.sub(r'^-\s+\*\*([^*]+)\*\*:', r'- \1:', s)
+
+    def _match_field_line(raw_line: str) -> tuple[str, str] | None:
+        norm = _normalize_field_line(raw_line)
+        for prefix, key in field_prefixes:
+            if norm.startswith(prefix):
+                return key, norm[len(prefix):].strip()
+        return None
+
+    def _parse_heading_title_url(raw_heading: str) -> tuple[str, str]:
+        h = raw_heading.strip()
+        # Strip optional leading numbering like "1. "
+        m = re.match(r'^(?:\d+\.\s+)?\[(.+)\]\((https?://[^\s)]+)\)\s*$', h)
+        if m:
+            return m.group(1).strip(), m.group(2).strip()
+        return h, ''
+
+    def _new_item(title_text: str, url_text: str = '') -> Dict[str, Any]:
+        return {
+            'title': title_text, 'score': '', 'category': '', 'source': '', 'also_covered': '',
+            'url': url_text, 'en_summary': '', 'zh_summary': '', 'deep_analysis': [],
+            'underwater': '', 'golden_quotes': [], 'further_reading': [], 'note': '',
+        }
 
     for raw in lines:
         line = raw.rstrip()
@@ -60,34 +89,24 @@ def parse_digest(md_path: Path) -> Dict[str, Any]:
         if line.startswith('### '):
             if current:
                 (articles if section == 'deep' else others).append(current)
-            current = {
-                'title': line[4:].strip(), 'score': '', 'category': '', 'source': '', 'url': '',
-                'en_summary': '', 'zh_summary': '', 'deep_analysis': [], 'underwater': '', 'golden_quotes': [], 'further_reading': [], 'note': ''
-            }
+            h_title, h_url = _parse_heading_title_url(line[4:])
+            current = _new_item(h_title, h_url)
             last_field = None
             continue
-        if section == 'other' and line.startswith('- '):
+        if section == 'other' and line.startswith('- ') and _match_field_line(line) is None:
             if current:
                 others.append(current)
-            current = {
-                'title': line[2:].strip(), 'score': '', 'category': '', 'source': '', 'url': '',
-                'en_summary': '', 'zh_summary': '', 'deep_analysis': [], 'underwater': '', 'golden_quotes': [], 'further_reading': [], 'note': ''
-            }
+            current = _new_item(line[2:].strip())
             last_field = None
             continue
         if current is None:
             continue
 
-        matched = False
-        candidate = line.lstrip() if section == 'other' else line
-        for prefix, key in field_prefixes:
-            if candidate.startswith(prefix):
-                val = candidate[len(prefix):].strip()
-                current[key] = [] if key in ('deep_analysis', 'further_reading') else val
-                last_field = key
-                matched = True
-                break
-        if matched:
+        field_hit = _match_field_line(line)
+        if field_hit is not None:
+            key, val = field_hit
+            current[key] = [] if key in ('deep_analysis', 'further_reading') else val
+            last_field = key
             continue
 
         if line.startswith('  - '):
@@ -139,10 +158,34 @@ def esc(s: str) -> str:
 
 def _safe_href(url: str) -> str:
     u = (url or '').strip()
-    p = urlparse(u)
+    try:
+        p = urlparse(u)
+    except ValueError:
+        return ''
     if p.scheme not in ('http', 'https') or not p.netloc:
         return ''
     return esc(u)
+
+
+def render_inline_md_links(text: str) -> str:
+    """Render simple Markdown [label](https://...) links safely to HTML."""
+    if not text:
+        return ''
+    out: List[str] = []
+    pos = 0
+    for m in re.finditer(r'\[((?:\\.|[^\]])+)\]\((https?://[^\s)]+)\)', text):
+        if m.start() > pos:
+            out.append(esc(text[pos:m.start()]))
+        raw_label = re.sub(r'\\([\\\[\]*_`])', r'\1', m.group(1))
+        href = _safe_href(m.group(2))
+        if href:
+            out.append(f'<a href="{href}">{esc(raw_label)}</a>')
+        else:
+            out.append(esc(raw_label))
+        pos = m.end()
+    if pos < len(text):
+        out.append(esc(text[pos:]))
+    return ''.join(out)
 
 
 def linkify(s: str) -> str:
@@ -181,11 +224,13 @@ def render_html(data: Dict[str, Any]) -> str:
     for i, a in enumerate(articles, 1):
         meta = ' · '.join(x for x in [a['score'], a['category'], a['source']] if x)
         quote_html = ''.join(f'<blockquote>{linkify(q)}</blockquote>' for q in a['golden_quotes'])
+        also_html = f'<div class="meta slim">Also covered by: {render_inline_md_links(a.get("also_covered", ""))}</div>' if a.get('also_covered') else ''
         article_blocks.append(f'''
         <article class="entry">
           <div class="eyebrow">Deep Set #{i}</div>
           <h2>{esc(a['title'])}</h2>
           <div class="meta">{esc(meta)}</div>
+          {also_html}
           <section><h3>English Summary</h3>{paras(a['en_summary'])}</section>
           <section><h3>中文摘要</h3>{paras(a['zh_summary'], 'zh')}</section>
           <section><h3>Deep Analysis</h3>{bullets(a['deep_analysis'], 'analysis')}</section>
@@ -200,10 +245,12 @@ def render_html(data: Dict[str, Any]) -> str:
     for a in others:
         meta = ' · '.join(x for x in [a['score'], a['source']] if x)
         summary = a['note'] or a['en_summary'] or a['zh_summary']
+        also_html = f'<div class="meta slim">Also covered by: {render_inline_md_links(a.get("also_covered", ""))}</div>' if a.get('also_covered') else ''
         other_blocks.append(f'''
         <div class="skim-item">
           <h4>{esc(a['title'])}</h4>
           <div class="meta slim">{esc(meta)}</div>
+          {also_html}
           {paras(summary)}
           {f'<div class="source-link small"><a href="{_safe_href(a["url"])}">Source</a></div>' if _safe_href(a['url']) else ''}
         </div>

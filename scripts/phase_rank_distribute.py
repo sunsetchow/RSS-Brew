@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -9,7 +10,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 import yaml
 from pydantic import BaseModel, ValidationError
 
-from shared_utils import load_json, parse_dt, write_json
+from shared_utils import load_json, parse_dt_utc_ts, write_json
 
 
 class Source(BaseModel):
@@ -39,8 +40,11 @@ def get_deepset_ineligible_sources(sources: List[Source]) -> Set[str]:
 
 
 def _to_float(v: Any, default: float = 0.0) -> float:
+    if isinstance(v, bool):
+        return default
     try:
-        return float(v)
+        out = float(v)
+        return out if math.isfinite(out) else default
     except Exception:
         return default
 
@@ -70,9 +74,12 @@ def _ranked(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         b = dict(a)
         b["rule_score"] = int(_to_float(b.get("rule_score"), 0.0))
         b["model_score"] = _to_float(b.get("model_score"), 0.0)
+        heat_bonus = max(0.0, _to_float(b.get("heat_bonus"), 0.0))
+        if "heat_bonus" in b or heat_bonus != 0.0:
+            b["heat_bonus"] = heat_bonus
         # --- NEW FINAL SCORE CALCULATION ---
-        # Rule score (int, max 5ish) + Model score (float 0-5) = Final Score (float 0-10ish)
-        b["final_score"] = float(b["rule_score"]) + float(b["model_score"])
+        # Rule score (int, max 5ish) + Model score (float 0-5) + optional multi-source heat_bonus = Final Score
+        b["final_score"] = float(b["rule_score"]) + float(b["model_score"]) + float(heat_bonus)
         # -----------------------------------
         enriched.append(b)
 
@@ -81,7 +88,7 @@ def _ranked(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             x.get("final_score", 0.0),
             int(_to_float(x.get("score"), 0.0)),
             int(_to_float(x.get("rule_score"), 0.0)),
-            parse_dt(str(x.get("published") or "")),
+            parse_dt_utc_ts(str(x.get("published") or "")),
             str(x.get("url") or ""),
             str(x.get("title") or ""),
         ),

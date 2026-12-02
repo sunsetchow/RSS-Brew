@@ -5,7 +5,8 @@ This file details the procedural logic of the RSS-Brew pipeline, orchestrated by
 ## 1. Stage Order
 
 ```
-core_pipeline (fetch) → rule_filter_score → phase A score → rank_distribute
+core_pipeline (fetch) → rule_filter_score → phase A score
+  → [phase_event_cluster, env-gated] → rank_distribute
   → [deepset rescore, env-gated] → phase_b analyze → digest_writer
   → [PDF render, env-gated] → commit/promote → email (env-gated)
 ```
@@ -14,16 +15,23 @@ core_pipeline (fetch) → rule_filter_score → phase A score → rank_distribut
 
 ### Step 1: Fetch & de-duplication (`core_pipeline.py`)
 - Lookback window: **24h default**, set by the runner from `RSS_BREW_LOOKBACK_HOURS` (override for catch-up runs after a missed day). Filter is per-entry: `published < now - hours` counts as `old` and is dropped.
-- De-dup: `processed-index.json` by source-scoped GUID hash (`guid:<sha256>`) first, then canonical-URL hash (`<sha256>`), plus in-run normalized-title dedup. Processed articles never reappear regardless of window or tracking/URL churn.
+- De-dup: `processed-index.json` by source-scoped GUID hash (`guid:<sha256>`) first, then canonical-URL hash (`<sha256>`), plus in-run normalized-title dedup. `normalize_dedup_and_metadata()` preserves `guid:<sha256>` keys across runs, and URL-hash hits backfill missing GUID keys so already-processed articles survive later URL churn.
+- Per-source health: `by_source` records `feed_status`, `feed_http_status`, `feed_entries`, `latest_published` (newest valid entry timestamp across the full feed, independent of lookback cutoff), and `feed_error`; non-ok feeds emit `[source_health] WARNING` lines forwarded by the daily wrapper.
 - Full text: trafilatura fetch+extract at ingest; falls back to the feed summary (one-line teaser) when extraction fails. Thin text at this stage is the root cause of low teaser scores — not a scorer bug.
 
 ### Step 2: Rule filter + Phase A scoring
 - `phase_rule_filter_score.py` (heuristics) then Phase A model scoring.
 - Scorer selection: `RSS_BREW_SCORER=jev` → `phase_jev_score.py` (TypeSafe, typed questions); anything else → `phase_model_score.py` (doubao, prompt-and-parse). Both write the same scored-articles schema. `--mock` is doubao-only.
 
+### Step 2.5: Same-day event clustering (`phase_event_cluster.py`, `RSS_BREW_EVENT_CLUSTER=1`, opt-in)
+- Single-batch ARK LLM call (`ark_completion`, `temperature=0`, `max_retries=0`, thinking disabled, 90s wall-clock budget) over compact integer IDs (`1..N`) to collapse exact `SAME_OCCURRENCE` duplicates across English and Chinese feeds before distribution. Catch-up runs `> 120` articles chunk by UTC publish time (skipping trailing singletons; cross-boundary pairs are a documented V1 recall boundary).
+- Representative selection prefers `deepset_eligible=True` within a `< 2.0` score gap (6-decimal comparison) so short-summary aggregators do not crowd out eligible full-text articles; folded siblings attach as `related_coverage` (rendered as `Also covered by` in the digest).
+- Fail-open & atomic: any LLM/timeout/parse/subprocess failure (or invalid output) cleans partial artifacts and passes `model-scored-articles.json` through unmodified so daily delivery never blocks.
+- Multi-source heat bonus is off by default (`RSS_BREW_EVENT_HEAT_BONUS=0`); when enabled, `heat_bonus = min(cap, (independent_sources - 1) * step)` adds into `final_score` in `phase_rank_distribute.py`.
+
 ### Step 3: Rank & distribute (`phase_rank_distribute.py`)
 - **Deep set selection has NO score threshold.** It takes the top `deep_target` (5) by rank, subject to:
-  1. Source blacklist: `sources.yaml` entries with `deepset_eligible: false` never enter the deep set (FT MyFT, Bloomberg Tech, Sifted are marked).
+  1. Source blacklist: `sources.yaml` entries with `deepset_eligible: false` never enter the deep set (high-volume news/paywalled/curated-teaser feeds such as FT MyFT, Bloomberg Tech, Sifted, and AIHOT Curated are marked).
   2. `source_cap` (default 3 per source); topic cap (default 2) applies only when explicitly enabled and a normalized topic exists.
   3. Top-3 low-confidence block: while fewer than 3 deep slots are filled, skip items with confidence < `--low-confidence-threshold` (default **0.2**, recalibrated for Jev's calibrated min-confidence).
 - The other set takes remaining ranked articles subject to its own target and source cap; not every remaining article necessarily appears. Source eligibility and caps can place lower-ranked articles in deep set while higher-ranked ones remain in other.
@@ -48,6 +56,10 @@ core_pipeline (fetch) → rule_filter_score → phase A score → rank_distribut
 | Variable | Default | Effect |
 |---|---|---|
 | `RSS_BREW_SCORER` | `doubao` | Phase A scorer engine (`jev` or `doubao`) |
+| `RSS_BREW_EVENT_CLUSTER` | off | `1` enables same-day event clustering before ranking |
+| `RSS_BREW_EVENT_CLUSTER_MIN_CONF` | `0.75` | Minimum confidence to merge a cluster |
+| `RSS_BREW_EVENT_HEAT_BONUS` | `0` | Optional score bonus per additional independent source |
+| `RSS_BREW_EVENT_HEAT_CAP` | `1.0` | Cap on multi-source event heat bonus |
 | `RSS_BREW_DEEPSET_RESCORE` | off | `1` enables the deep-set full-text re-score stage |
 | `RSS_BREW_LOOKBACK_HOURS` | `24` | Fetch window in hours |
 | `RSS_BREW_RENDER_PDF` | off | `1` enables WeasyPrint PDF render |
