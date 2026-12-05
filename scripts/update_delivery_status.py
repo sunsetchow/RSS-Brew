@@ -22,6 +22,26 @@ def write_json(path: Path, payload: Any) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def resolve_manifest_path(data_root: Path, latest: Dict[str, Any]) -> Path:
+    """Resolve the latest manifest, re-rooting a stale absolute path.
+
+    Run records store absolute paths. If the data root moved (e.g. the Obsidian
+    vault relocated from iCloud to Nutstore), latest-run.json can still name the
+    old location. Fall back to the canonical data_root/run-records/<day>/<run_id>
+    path instead of failing.
+    """
+    recorded = Path(str(latest.get("manifest") or ""))
+    if str(recorded) and recorded.exists():
+        return recorded
+    day = str(latest.get("day") or "").strip()
+    run_id = str(latest.get("run_id") or "").strip()
+    if day and run_id:
+        canonical = data_root / "run-records" / day / f"{run_id}.json"
+        if canonical.exists():
+            return canonical
+    return recorded
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Update RSS-Brew delivery state without mutating pipeline state")
     ap.add_argument("--data-root", default="~/rss-brew-data")
@@ -31,7 +51,7 @@ def main() -> None:
 
     data_root = Path(args.data_root)
     latest = read_json(data_root / "run-records" / "latest-run.json", {})
-    manifest_path = Path(latest.get("manifest", "")) if isinstance(latest, dict) else Path("")
+    manifest_path = resolve_manifest_path(data_root, latest if isinstance(latest, dict) else {})
     if not manifest_path.exists():
         raise SystemExit("No latest manifest found")
 
