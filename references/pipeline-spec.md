@@ -34,7 +34,8 @@ core_pipeline (fetch) → rule_filter_score → phase A score
   1. Source blacklist: `sources.yaml` entries with `deepset_eligible: false` never enter the deep set (high-volume news/paywalled/curated-teaser feeds such as FT MyFT, Bloomberg Tech, Sifted, and AIHOT Curated are marked).
   2. `source_cap` (default 3 per source); topic cap (default 2) applies only when explicitly enabled and a normalized topic exists.
   3. Top-3 low-confidence block: while fewer than 3 deep slots are filled, skip items with confidence < `--low-confidence-threshold` (default **0.2**, recalibrated for Jev's calibrated min-confidence).
-- The other set takes remaining ranked articles subject to its own target and source cap; not every remaining article necessarily appears. Source eligibility and caps can place lower-ranked articles in deep set while higher-ranked ones remain in other.
+- The other set takes remaining ranked articles up to `other_target` (12), governed by an independent `--other-source-cap` (per-set counters are separate, so Deep Set usage does not consume Other Set quota). `run_pipeline_v2.py` passes `--other-source-cap $RSS_BREW_OTHER_SOURCE_CAP` with default `0` (unlimited per source) so multi-source cluster representatives compete purely on `final_score` rather than being squeezed out by a high-volume feed; direct CLI calls omitting `--other-source-cap` fall back to `--source-cap` for backward compatibility, and `distribution.json` records the effective `other_source_cap` (`0` = unlimited). Source eligibility and Deep Set caps can still place lower-ranked eligible articles in Deep Set while higher-ranked ineligible ones remain in Other Set.
+- When replaying `phase_rank_distribute.py` offline for a run with event clustering enabled, pass the run's `clustered-articles.json` (not top-level `model-scored-articles.json`, which is pre-cluster and drops `related_coverage` while reintroducing folded duplicates).
 
 ### Step 4: Deep-set full-text re-score (`phase_deepset_rescore.py`, `RSS_BREW_DEEPSET_RESCORE=1`)
 - Select deep-set members using initial scores, then re-score those members on fetched full text; initial scoring may already have full text. Re-scoring preserves the initial selection and order.
@@ -60,6 +61,7 @@ core_pipeline (fetch) → rule_filter_score → phase A score
 | `RSS_BREW_EVENT_CLUSTER_MIN_CONF` | `0.75` | Minimum confidence to merge a cluster |
 | `RSS_BREW_EVENT_HEAT_BONUS` | `0` | Optional score bonus per additional independent source |
 | `RSS_BREW_EVENT_HEAT_CAP` | `1.0` | Cap on multi-source event heat bonus |
+| `RSS_BREW_OTHER_SOURCE_CAP` | `0` | Per-source cap for Other Set only (`0` = unlimited; Deep Set keeps `--source-cap`) |
 | `RSS_BREW_DEEPSET_RESCORE` | off | `1` enables the deep-set full-text re-score stage |
 | `RSS_BREW_LOOKBACK_HOURS` | `24` | Fetch window in hours |
 | `RSS_BREW_RENDER_PDF` | off | `1` enables WeasyPrint PDF render |

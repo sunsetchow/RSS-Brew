@@ -14,6 +14,10 @@ Use this skill when you need to:
 - troubleshoot retry/finalize behavior
 - check each configured feed's connectivity and article availability; follow the source-health procedure in `references/ops.md`
 
+## Assessing a proposed digest change
+
+When Richard asks whether the digest *can* include a source or format, give him a read-only feasibility assessment. Sample real entries, trace what would reach the reader, then lead with the conclusion, likely cost and recommended choice. Treat the proposed sources, cadence and depth as options until he asks to implement them. For audio feeds, follow “Evaluate a podcast feed” in `references/ops.md`; for an OPML subscription list, run `./venv/bin/python scripts/probe_podcast_opml.py <file.opml>` first to build the per-feed current-state table (volume, duration, show-notes length, transcript/chapter coverage, GUID/link quirks). Podcasts are a separate project, not a `sources.yaml` addition: its PRD is `path/to/Podcast Digest PRD v0.1.md` (content v0.2; the filename keeps v0.1); that project writes a Markdown issue plus an outbox JSON manifest, and RSS-Brew only reads that outbox in a later phase. Project paths, dedupe rule (feed_url + guid), transcript tiers and ASR model benchmarks live in the `podcast-digest` skill.
+
 ## Current recommended entrypoint
 
 Use the app CLI from the skill root:
@@ -40,6 +44,7 @@ RSS-Brew is in an in-place app-ification state:
 - `app/src/rss_brew/cli.py` is the new entrypoint
 - `scripts/` still contain the runtime source-of-truth semantics
 - the app CLI intentionally delegates to legacy scripts in the current phase
+- `app/src/rss_brew/compat/` holds FORKED copies of `core_pipeline.py`, `run_pipeline_v2.py` and `update_delivery_status.py`. Nothing syncs them: patch a legacy script and its compat twin in the same change, or the two drift silently (part of the known baseline test failures is exactly that drift). `grep -rn '<symbol>' scripts app/src` before assuming an edit is complete.
 
 ## Read these references as needed
 
@@ -55,6 +60,8 @@ RSS-Brew is in an in-place app-ification state:
 ~/rss-brew-data
 ```
 
+It is a directory inside Richard's Obsidian vault, so it moves whenever the vault moves, and a `sources.yaml not found` failure means a stale data root rather than missing config. `~/.hermes/scripts/rss_brew_daily.sh` is the cron's single source of truth: it sets `RSS_BREW_DATA_ROOT`, verifies `sources.yaml` exists there before running, and passes `--data-root` explicitly (it also honours `RSS_BREW_LOOKBACK_HOURS`). The same path is hardcoded in six script defaults as well — follow `references/ops.md` → "Data root relocations" to move it without leaving half the pipeline pointed at the old location.
+
 ## Important note
 
 This skill is no longer just a loose script bundle. It is now a working app-wrapper around the legacy RSS-Brew runtime. Prefer the app CLI for new operations while keeping legacy scripts intact during migration.
@@ -65,7 +72,15 @@ This skill is no longer just a loose script bundle. It is now a working app-wrap
 - Use the skill's `./venv/bin/python` for runtime checks and full runs; `requirements.txt` no longer includes WeasyPrint because PDF rendering is opt-in.
 - Health-check the venv before a run: `./venv/bin/python --version`. A venv bound to a uv CPython can break with dyld `libpython` load errors after uv alias rebuilds (overnight updaters) — first restore the dylib via uv's stable alias-path symlink (see the Abort-trap-6 pitfall under Jev scoring; the cron wrapper self-heals this) and only recreate the venv if that fails. When spawning `./venv/bin/python` as a subprocess from another Python runtime (e.g. the execute_code kernel), strip inherited `PYTHONPATH`/`PYTHONHOME` from the child env — the parent's site-packages for a different minor version shadows C-extensions (`pydantic_core`) and fakes a broken venv; verify with a clean shell before rebuilding.
 - RSS-Brew daily cron: `rss-brew-daily-digest` "rss-brew-daily-digest" (daily 08:00 UK, no-agent wrapper, see SKILL.md). Runs are otherwise manual unless another cronjob is created. Before assuming a schedule exists or needs restoring, list cron jobs and match on rss-brew by name — do not trust cron IDs recalled from memory, they may belong to other projects.
-- Before committing to this repo, check `git log --oneline -3` for commits you did not make: parallel Hermes sessions work this same repo and can land overlapping changes mid-task; re-read a file that differs from your in-memory copy instead of overwriting it.
+- Before committing to this repo, check `git log --oneline -3` for commits you did not make AND `git status --short` for modifications you did not make: parallel Hermes sessions work this same repo and leave both landed commits and uncommitted edits mid-task. Re-read a file that differs from your in-memory copy instead of overwriting it, and stage by explicit path — never `git add -A` or `git commit -a` — so another session's in-progress edits cannot ride along in your commit. Name any files you deliberately left uncommitted, and why, in your summary.
+- The full pytest suite is NOT green on a clean tree — never attribute baseline failures to your change. Capture the baseline WITHOUT disturbing the working tree by exporting HEAD and testing the copy:
+
+  ```bash
+  B=$(mktemp -d "${TMPDIR%/}/rss-brew-head.XXXXXX"); git archive HEAD | tar -x -C "$B"
+  (cd "$B" && PYTHONPATH=app/src ~/rss-brew/venv/bin/python -m pytest app/tests/ -q -p no:cacheprovider)
+  ```
+
+  Run the same pytest invocation in the working tree and `diff` the sorted `FAILED` lines; an identical failure set is the pass condition. Prefer this to `git stash` — the tree can hold another session's uncommitted edits, so stashing mid-task is destructive. Current baseline: 10 failed / 34 passed — test_guardrail_todo x2 (fake_run_cmd lacks the render step), test_phase_model_score x3 (legacy `score` field mapping), test_phase_rank_distribute x2 (expect the retired 0.4 low-conf default), test_winner_selection_skeleton x3 (target the compat fork, which has no `rank_key`). Validate changes with targeted test files plus this baseline diff instead of expecting 0 failures.
 - skill_manage rejects this skill's plugin-qualified name (`openclaw-imports:rss-brew`); address it by bare `rss-brew`, or edit `SKILL.md`/`references/` directly with the patch tool.
 
 ## Jev scoring (TypeSafe, experimental)
