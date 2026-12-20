@@ -12,7 +12,7 @@ Project root:
 - `~/rss-brew`
 
 Default data root:
-- `~/rss-brew-data`
+- `$RSS_BREW_DATA_ROOT` (falls back to `~/rss-brew-data` when unset; set it in `.env`)
 
 Recommended runtime environment:
 ```bash
@@ -56,23 +56,23 @@ python3 -m rss_brew.cli --help
 
 ### Inspect latest run
 ```bash
-python3 -m rss_brew.cli inspect latest --data-root '~/rss-brew-data'
+python3 -m rss_brew.cli inspect latest --data-root "$RSS_BREW_DATA_ROOT"
 ```
 
 ### Dry run
 ```bash
-python3 -m rss_brew.cli dry-run --data-root '~/rss-brew-data' --debug
+python3 -m rss_brew.cli dry-run --data-root "$RSS_BREW_DATA_ROOT" --debug
 ```
 
 ### Real small-run
 ```bash
-python3 -m rss_brew.cli run --data-root '~/rss-brew-data' --debug
+python3 -m rss_brew.cli run --data-root "$RSS_BREW_DATA_ROOT" --debug
 ```
 
 ### Update delivery status
 ```bash
 python3 -m rss_brew.cli delivery update \
-  --data-root '~/rss-brew-data' \
+  --data-root "$RSS_BREW_DATA_ROOT" \
   --status sent
 ```
 
@@ -80,7 +80,7 @@ or
 
 ```bash
 python3 -m rss_brew.cli delivery update \
-  --data-root '~/rss-brew-data' \
+  --data-root "$RSS_BREW_DATA_ROOT" \
   --status failed \
   --message 'delivery failed details here'
 ```
@@ -91,19 +91,19 @@ python3 -m rss_brew.cli delivery update \
 
 ### 1) Latest manifest pointer
 ```bash
-python3 -m rss_brew.cli inspect latest --data-root '~/rss-brew-data'
+python3 -m rss_brew.cli inspect latest --data-root "$RSS_BREW_DATA_ROOT"
 ```
 
 ### 2) CURRENT pointer
 Check:
 ```bash
-~/rss-brew-data/daily/YYYY-MM-DD/CURRENT
+$RSS_BREW_DATA_ROOT/daily/YYYY-MM-DD/CURRENT
 ```
 
 ### 3) Published output exists
 Check:
 ```bash
-~/rss-brew-data/daily/YYYY-MM-DD/<run_id>/
+$RSS_BREW_DATA_ROOT/daily/YYYY-MM-DD/<run_id>/
 ```
 
 ### 4) Delivery status

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict
@@ -36,8 +37,9 @@ def resolve_manifest_path(data_root: Path, latest: Dict[str, Any]) -> Path:
 
 
 def main() -> None:
+    default_data_root = os.path.expanduser(os.environ.get("RSS_BREW_DATA_ROOT") or "~/rss-brew-data")
     ap = argparse.ArgumentParser(description="Update RSS-Brew delivery state without mutating pipeline state")
-    ap.add_argument("--data-root", default="~/rss-brew-data")
+    ap.add_argument("--data-root", default=default_data_root)
     ap.add_argument("--status", required=True, choices=["sent", "failed", "pending"])
     ap.add_argument("--message", default="")
     args = ap.parse_args()

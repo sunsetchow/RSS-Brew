@@ -13,11 +13,8 @@ DOCS_ROOT = APP_ROOT / "docs"
 TESTS_ROOT = APP_ROOT / "tests"
 
 DEFAULT_DATA_ROOT = Path(
-    os.environ.get(
-        "RSS_BREW_DATA_ROOT",
-        "~/rss-brew-data",
-    )
-)
+    os.environ.get("RSS_BREW_DATA_ROOT") or "~/rss-brew-data"
+).expanduser()
 
 
 def resolve_data_root(explicit: str | None = None) -> Path:

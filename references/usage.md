@@ -22,7 +22,7 @@ export PYTHONPATH=app/src
 
 ## Recommended real data root
 ```bash
-~/rss-brew-data
+$RSS_BREW_DATA_ROOT  # set in .env; code fallback is ~/rss-brew-data
 ```
 
 ## Main commands
@@ -35,13 +35,13 @@ python3 -m rss_brew.cli --help
 ### Inspect latest run
 ```bash
 python3 -m rss_brew.cli inspect latest \
-  --data-root '~/rss-brew-data'
+  --data-root "$RSS_BREW_DATA_ROOT"
 ```
 
 ### Dry run
 ```bash
 python3 -m rss_brew.cli dry-run \
-  --data-root '~/rss-brew-data' \
+  --data-root "$RSS_BREW_DATA_ROOT" \
   --debug
 ```
 
@@ -51,14 +51,14 @@ Recommended conservative settings:
 export RSS_BREW_PHASE_A_LIMIT=5
 export RSS_BREW_ENV=dev
 python3 -m rss_brew.cli run \
-  --data-root '~/rss-brew-data' \
+  --data-root "$RSS_BREW_DATA_ROOT" \
   --debug
 ```
 
 ### Update delivery status
 ```bash
 python3 -m rss_brew.cli delivery update \
-  --data-root '~/rss-brew-data' \
+  --data-root "$RSS_BREW_DATA_ROOT" \
   --status sent
 ```
 
@@ -66,7 +66,7 @@ or
 
 ```bash
 python3 -m rss_brew.cli delivery update \
-  --data-root '~/rss-brew-data' \
+  --data-root "$RSS_BREW_DATA_ROOT" \
   --status failed \
   --message 'delivery failed details here'
 ```

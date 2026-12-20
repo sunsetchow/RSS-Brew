@@ -293,24 +293,25 @@ def should_skip_entry(source_name: str, url: str) -> bool:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="RSS-Brew core pipeline")
+    default_data_root = Path(os.environ.get("RSS_BREW_DATA_ROOT") or "~/rss-brew-data").expanduser()
     parser.add_argument(
         "--sources",
-        default="~/rss-brew-data/sources.yaml",
+        default=str(default_data_root / "sources.yaml"),
         help="Path to sources.yaml",
     )
     parser.add_argument(
         "--dedup",
-        default="~/rss-brew-data/processed-index.json",
+        default=str(default_data_root / "processed-index.json"),
         help="Path to dedup index JSON",
     )
     parser.add_argument(
         "--metadata",
-        default="~/rss-brew-data/metadata.json",
+        default=str(default_data_root / "metadata.json"),
         help="Path to metadata JSON",
     )
     parser.add_argument(
         "--output",
-        default="~/rss-brew-data/new-articles.json",
+        default=str(default_data_root / "new-articles.json"),
         help="Path to output JSON",
     )
     parser.add_argument(
@@ -321,7 +322,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--run-stats-dir",
-        default="~/rss-brew-data/run-stats",
+        default=str(default_data_root / "run-stats"),
         help="Path to run-stats output directory",
     )
     args = parser.parse_args()

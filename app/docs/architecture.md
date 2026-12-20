@@ -24,8 +24,7 @@ V1 does **not** rewrite business semantics. It creates a reliable application co
 - this remains the source of truth for runtime behavior in V1
 
 ### Runtime data root
-Default:
-- `~/rss-brew-data`
+Default: `$RSS_BREW_DATA_ROOT`, falling back to `~/rss-brew-data` when unset.
 
 This contains operational state such as:
 - `run-records/`

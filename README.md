@@ -31,18 +31,15 @@ pip install -r requirements.txt
 
 ## Configuration
 
-Set your API keys in environment variables or a `.env` file:
+Copy `.env.example` to `.env`, keep it out of Git, and fill in your local values. The process reads environment variables, so source `.env` before running commands.
 
 ```bash
-DEEPSEEK_API_KEY=your_key_here
-TAVILY_API_KEY=your_key_here
+cp .env.example .env
+chmod 600 .env
+set -a; source .env; set +a
 ```
 
-Choose a data root directory where RSS-Brew will store run records, digests, and state:
-
-```bash
-export RSS_BREW_DATA_ROOT=~/rss-brew-data
-```
+`RSS_BREW_DATA_ROOT` points to the directory where RSS-Brew stores run records, digests and state (it defaults to `~/rss-brew-data` when unset). `RSS_BREW_EMAIL_TO` is the digest recipient; leave it empty to skip email. API keys and model settings belong in the same `.env` file.
 
 ## Usage
 
@@ -50,16 +47,16 @@ export RSS_BREW_DATA_ROOT=~/rss-brew-data
 export PYTHONPATH=app/src
 
 # Dry run (no writes, preview scoring)
-python3 -m rss_brew.cli dry-run --data-root ~/rss-brew-data --debug
+python3 -m rss_brew.cli dry-run --debug
 
 # Full run
-python3 -m rss_brew.cli run --data-root ~/rss-brew-data
+python3 -m rss_brew.cli run
 
 # Inspect latest run
-python3 -m rss_brew.cli inspect latest --data-root ~/rss-brew-data
+python3 -m rss_brew.cli inspect latest
 
 # Mark latest digest as sent
-python3 -m rss_brew.cli delivery update --data-root ~/rss-brew-data --status sent
+python3 -m rss_brew.cli delivery update --status sent
 ```
 
 ## Project structure
@@ -86,7 +83,12 @@ See [`app/docs/architecture.md`](app/docs/architecture.md) for full details.
 
 | Variable | Required | Description |
 |---|---|---|
-| `DEEPSEEK_API_KEY` | Yes | LLM scoring (DeepSeek or compatible) |
+| `RSS_BREW_DATA_ROOT` | No | Local data directory; defaults to `~/rss-brew-data` when unset |
+| `RSS_BREW_EMAIL_TO` | No | Digest recipient(s), comma-separated; email is skipped when empty |
+| `DEEPSEEK_API_KEY` | Yes | LLM scoring (OpenAI-compatible endpoint) |
+| `DEEPSEEK_MODEL` | Yes | Model identifier for scoring/generation |
+| `DEEPSEEK_BASE_URL` | No | OpenAI-compatible endpoint URL |
+| `TYPESAFE_API_KEY` | No | TypeSafe Jev scoring |
 | `TAVILY_API_KEY` | No | Context enrichment via Tavily search |
 
 ## License

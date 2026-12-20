@@ -67,7 +67,7 @@ Verified:
 
 ### Validation C — CLI inspect path
 Verified:
-- `PYTHONPATH=app/src python3 -m rss_brew.cli inspect latest --data-root ~/rss-brew-data`
+- `PYTHONPATH=app/src python3 -m rss_brew.cli inspect latest --data-root $RSS_BREW_DATA_ROOT`
 
 ### Validation D — CLI dry-run path
 Verified:
@@ -80,7 +80,7 @@ Verified with:
 - `PYTHONPATH=app/src`
 - `RSS_BREW_PHASE_A_LIMIT=5`
 - `RSS_BREW_ENV=dev`
-- `python3 -m rss_brew.cli run --data-root ~/rss-brew-data --debug`
+- `python3 -m rss_brew.cli run --data-root $RSS_BREW_DATA_ROOT --debug`
 
 Observed result:
 - run completed with `status=committed`

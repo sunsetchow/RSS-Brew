@@ -36,18 +36,18 @@ scripts/
 
 ### Data root
 ```bash
-~/rss-brew-data
+$RSS_BREW_DATA_ROOT
 ```
 
-### Data root relocations (it lives inside the Obsidian vault)
+### Data root configuration and relocations
 
-The data root is a directory inside Richard's Obsidian vault, so moving or re-syncing the vault breaks every hardcoded default at once. Read a `sources.yaml not found` failure as a stale data root, not as missing config: confirm where the vault actually lives now (`~/.hermes/scripts/granola_to_inbox.py` carries the current vault prefix, and the Obsidian app's `obsidian.json` lists open vault paths) before editing anything.
+The data root is local configuration, not a repository setting. Put it in the git-ignored `.env` as `RSS_BREW_DATA_ROOT`; the CLI and legacy scripts read that variable and fall back to `~/rss-brew-data` when it is unset. A `sources.yaml not found` failure means the configured root is missing or stale.
 
-- The data root is hardcoded in six places besides the cron wrapper: `app/src/rss_brew/paths.py`, `scripts/{run_pipeline_v2,core_pipeline,update_delivery_status}.py`, and the `app/src/rss_brew/compat/` copies of those last three. Update them in one pass and verify with `grep -rn '<old prefix>' . --exclude-dir=venv --exclude-dir=.git` coming back empty, then check that `paths.DEFAULT_DATA_ROOT` resolves and `sources.yaml` exists beneath it.
-- `~/.hermes/scripts/rss_brew_daily.sh` owns the root for the cron: it sets `RSS_BREW_DATA_ROOT`, verifies `sources.yaml` is present, and passes `--data-root` explicitly. Change the scheduled run's root in the wrapper, not by editing script defaults. Manual entrypoints (`rss_brew.cli run`, direct `run_pipeline_v2.py`) have no such check and silently fall back to those defaults, which is why both must stay in step.
+- Copy `.env.example` to `.env`, set `RSS_BREW_DATA_ROOT` (and delivery addresses / API keys), then `chmod 600 .env`. After sourcing `.env`, check that `$RSS_BREW_DATA_ROOT/sources.yaml` exists and that `PYTHONPATH=app/src ./venv/bin/python -c "from rss_brew.paths import DEFAULT_DATA_ROOT; print(DEFAULT_DATA_ROOT)"` resolves to the intended directory.
+- The local cron wrapper (`~/.hermes/scripts/rss_brew_daily.sh`) sources `.env`, verifies `sources.yaml` exists at `RSS_BREW_DATA_ROOT`, and passes `--data-root` explicitly. It owns the scheduled root through that environment contract; manual entrypoints (`rss_brew.cli run`, direct `run_pipeline_v2.py`) resolve the same variable or the `~/rss-brew-data` fallback.
 - Put any "is this data root real?" preflight in the WRAPPER, never in a phase script. `run_pipeline_v2.py` creates the data root, `.staging/<run_id>/` and the run record BEFORE `core_pipeline.py` reads `sources.yaml`, so a guard inside a phase script only ever sees a directory the orchestrator just populated and cannot distinguish a stale root from a fresh one. A consequence worth knowing during triage: a run pointed at the wrong root leaves a `sources.yaml`-less skeleton (`run-records/` + `.staging/`) there — treat that as debris to clean up, not as live data.
 - Run records and `latest-run.json` store ABSOLUTE paths, so records written before a move still name the old prefix. Readers must re-root rather than fail: `resolve_winner_publish_dir` falls back to `data_root/daily/<day>/<run_id>`, and `update_delivery_status.py` falls back to `data_root/run-records/<day>/<run_id>.json`. Never bulk-rewrite historical records to fix their paths — they are the audit trail.
-- A vault move is wider than this pipeline, and the vault's subtrees do not necessarily keep the same relative layout (for example `workspace/` and `knowledge/` can land in different places). Fixing RSS-Brew does not fix the other consumers: `grep -rn '<old prefix>' ~/.hermes/scripts ~/.hermes/skills ~/.hermes/cron/jobs.json`, then report each stale consumer with its own correct destination instead of applying one blanket rewrite.
+- When a local directory moves, update `RSS_BREW_DATA_ROOT` in `.env` and in the wrapper's environment, then check other local consumers separately by grepping for the old prefix outside the repository. Never commit personal paths, cron IDs or recipient addresses.
 
 ### Scoring V2 shadow path (internal)
 Use the additive shadow script (keeps production V1 cron path unchanged):
@@ -70,17 +70,17 @@ RSS_BREW_V2_SHADOW_DRY_RUN=1 ~/rss-brew-scoring-v2-shadow.sh
 ### 1. Inspect latest
 ```bash
 python3 -m rss_brew.cli inspect latest \
-  --data-root '~/rss-brew-data'
+  --data-root "$RSS_BREW_DATA_ROOT"
 ```
 
 ### 2. Check CURRENT pointer
 ```bash
-~/rss-brew-data/daily/YYYY-MM-DD/CURRENT
+$RSS_BREW_DATA_ROOT/daily/YYYY-MM-DD/CURRENT
 ```
 
 ### 3. Check published output exists
 ```bash
-~/rss-brew-data/daily/YYYY-MM-DD/<run_id>/
+$RSS_BREW_DATA_ROOT/daily/YYYY-MM-DD/<run_id>/
 ```
 
 ### 4. Check delivery status
@@ -100,7 +100,7 @@ Read manifest field:
    ```bash
    RSS_BREW_CHECK_DIR="$(mktemp -d "${TMPDIR%/}/rss-brew-source-health.XXXXXX")"
    ./venv/bin/python scripts/core_pipeline.py \
-     --sources '~/rss-brew-data/sources.yaml' \
+     --sources "$RSS_BREW_DATA_ROOT/sources.yaml" \
      --dedup "$RSS_BREW_CHECK_DIR/dedup.json" --metadata "$RSS_BREW_CHECK_DIR/metadata.json" \
      --output "$RSS_BREW_CHECK_DIR/articles.json" --run-stats-dir "$RSS_BREW_CHECK_DIR/stats" --hours 0
    ```
